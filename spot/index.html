@@ -1,43 +1,28 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
- <meta charset="utf-8">
- <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
- <meta name="theme-color" content="#fff8ef">
- <title>橘猫陪你找不同 · 场景图鉴</title>
- <link rel="icon" href="mark.svg?v=2d6f40b00393#still" type="image/svg+xml">
- <link rel="stylesheet" href="style.css?v=30c5a48bdb65">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#fffbf5">
+  <title>橘猫陪你找不同 · 场景图鉴</title>
+  <link rel="icon" href="https://pub-1146e6c546da450f8ef2ce153c3e1fd3.r2.dev/cloud/assets/mark.svg#still" type="image/svg+xml">
+  <link rel="stylesheet" href="./style.css">
 </head>
 <body>
- <header class="mast" id="mast"><div class="mast-inner">
-   <button class="brand" data-action="home" aria-label="橘猫陪你找不同首页"><img class="brand-cat" src="mark.svg?v=2d6f40b00393" width="59" height="55" alt=""><span><strong>橘猫陪你找不同</strong><small lang="en">TABBY SPOTS</small></span></button>
-   <div class="top-actions"><button class="circle" id="sound" data-action="sound" title="音效" aria-label="关闭音效"><i data-icon="sound"></i></button><button class="circle" data-action="help" aria-label="游戏玩法"><i data-icon="help"></i></button></div>
- </div></header>
- <header id="sectionHead" class="section-head" hidden>
-  <div class="section-bar">
-    <div class="nav-heading">
-      <button id="sectionBack" class="nav-back" data-action="back" aria-label="返回" title="返回"><i data-icon="chevron"></i></button>
-      <label id="chapterTitle" for="sectionBack" class="nav-caption scene-only"></label>
-      <h1 id="title" class="nav-caption play-only"></h1>
+  <main>
+    <div id="preview-tools" hidden>
+      <label for="levels">关卡预览</label>
+      <span class="level-picker">
+        <select id="levels" disabled><option>正在读取图鉴…</option></select>
+      </span>
+      <output id="edition"></output>
     </div>
-    <span class="total-count scene-only">已通关 <strong id="chapterComplete"></strong> / <span id="chapterLength"></span></span>
-    <div class="status play-only"><div class="time-line"><i data-icon="timer"></i><strong id="time">--:--</strong></div><div id="hearts" role="img" aria-label="剩余 9 点生命"></div></div>
-    <button class="pause play-only" data-action="pause" aria-label="暂停游戏" title="暂停游戏"><i data-icon="pause"></i></button>
-  </div>
- </header>
- <main id="home" class="home"></main>
- <main id="game" class="game" hidden>
-  <section class="board" id="board" aria-label="上下对照画面">
-    <div class="pane" id="paneA" role="application" aria-label="图 A，原景"><div class="world"><img draggable="false" alt="场景原图"><div class="marks"></div></div><span class="frame-tag"><b>A</b>原景</span></div>
-    <div class="binding"><span></span><i data-icon="link"></i><span></span></div>
-    <div class="pane" id="paneB" role="application" aria-label="图 B，对照"><div class="world"><img draggable="false" alt="场景对照图"><div class="marks"></div></div><span class="frame-tag"><b>B</b>对照</span></div>
-    <div class="load" id="loading" role="status">正在展开画卷…</div>
-  </section>
-  <footer class="game-footer"><div class="discovery"><div class="foundrow"><i data-icon="focus"></i><span>已发现</span><strong id="found">0</strong><span class="slash">/</span><b id="total">10</b></div><div id="slots" class="slots" aria-label="发现进度"></div></div>
-    <button class="hint" data-action="hint"><img class="hint-cat" src="mark.svg?v=2d6f40b00393#still" width="25" height="23" alt=""><span>橘猫提示</span><b id="hintLeft">3</b></button>
-  </footer>
- </main>
- <div class="toast" role="status" aria-live="polite" id="toast"></div>
- <dialog id="modal"><div id="dialogBody"></div></dialog>
- <script src="icons.js?v=9070ac94b8d0"></script><script src="catalog.js?v=1a36935e33ce"></script><script type="module" src="game.js?v=c8d9cc07b0e5"></script>
-</body></html>
+    <div id="stage">
+      <canvas id="game" aria-label="橘猫陪你找不同，上下两幅画可以拖动和缩放">请使用支持 Canvas 的浏览器游玩。</canvas>
+      <nav id="actions" aria-label="游戏操作"></nav>
+      <output id="notice" role="status"></output>
+    </div>
+  </main>
+  <script type="module" src="./game.js"></script>
+</body>
+</html>

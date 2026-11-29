@@ -25,6 +25,8 @@ const MIME_TYPES = {
   '.webp': 'image/webp',
   '.ico': 'image/x-icon',
   '.woff2': 'font/woff2',
+  '.ttf': 'font/ttf',
+  '.wav': 'audio/wav',
 };
 
 // 文本类响应统一补上 charset，省得每条都写一遍
@@ -47,6 +49,10 @@ http
     // path.normalize 会折叠掉 ../，拼出来的路径不会跑到项目目录之外
     let filePath = path.join(ROOT, path.normalize(pathname));
     if (fs.existsSync(filePath) && fs.statSync(filePath).isDirectory()) {
+      if (pathname === '/spot') {
+        res.writeHead(301, { Location: '/spot/' + new URL(req.url, 'http://localhost').search });
+        return res.end();
+      }
       filePath = path.join(filePath, 'index.html');
     }
 
@@ -60,4 +66,4 @@ http
     stream.on('error', () => res.destroy()); // 文件读不到时别让整个进程崩掉
     stream.pipe(res);
   })
-  .listen(PORT, () => console.log(`http://localhost:${PORT}`));
+  .listen(PORT, process.argv[3], () => console.log(`http://localhost:${PORT}`));
