@@ -88,6 +88,24 @@ class WebGame extends Game {
     return result;
   }
 
+  showHintDialog() {
+    if (!preview) return super.showHintDialog();
+    const { run, level } = this;
+    const previous = run.hinted ?? -1;
+    for (let step = 1; step <= level.spots.length; step++) {
+      const index = (previous + step) % level.spots.length;
+      if (run.found.includes(index)) continue;
+      const spot = level.spots[index];
+      run.hinted = index;
+      this.panGuide = null;
+      this.board.focus(spot);
+      this.save();
+      this.sound.play('hint');
+      this.notify('喵，看看「' + spot.label + '」！', true);
+      return;
+    }
+  }
+
   readRoute(waitForEdition = false) {
     if (!this.chapters) return;
     const [section, id] = location.hash.slice(1).split('/');
