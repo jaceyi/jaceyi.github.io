@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f8d8b8">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>合成乖露露</title>
+  <link rel="icon" type="image/webp" href="Assets/processed/乖露露.webp?v=1">
+  <link rel="manifest" href="/manifest.json">
+  <link rel="apple-touch-icon" href="/static/images/home-180.png">
+  <script defer src="/static/scripts/pwa.js"></script>
+  <link rel="preload" as="image" href="Assets/illustrations/poolside.webp">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main class="app-shell">
+    <header class="game-header">
+      <h1><img src="Assets/illustrations/title.webp" width="750" height="247" alt="合成乖露露" fetchpriority="high"></h1>
+      <button type="button" id="menu-open" class="menu-pill" aria-haspopup="dialog">
+        <i class="pause-icon" aria-hidden="true"></i>菜单
+      </button>
+    </header>
+    <section class="hud" aria-label="本局状态">
+      <div class="score-block"><span>本局积分</span><strong id="score">0</strong></div>
+      <div class="next-piece">
+        <div><span>下一位</span><strong id="next-name">豆包</strong></div>
+        <img id="next-image" width="46" height="46" alt="">
+      </div>
+    </section>
+    <div class="playfield">
+      <canvas id="game" width="420" height="620" tabindex="0" role="img" aria-label="合成游戏池。按住拖动选位，松手落下。"></canvas>
+      <div id="game-toast" class="game-toast" role="status" hidden></div>
+    </div>
+    <footer class="play-dock">
+      <div class="lulu-hint">
+        <img src="Assets/processed/乖露露.webp?v=1" alt="乖露露" width="48" height="48">
+        <span id="touch-instructions">拖动选位，松手落下</span>
+      </div>
+      <button id="hammer-button" class="hammer" type="button" aria-label="重锤" aria-pressed="false">
+        <svg aria-hidden="true" viewBox="0 0 56 56" width="42" height="42" fill="none">
+          <g transform="rotate(37 28 28)" stroke="#624536" stroke-width="2.4" stroke-linejoin="round">
+            <rect x="24" y="19" width="9" height="31" rx="4" fill="#e5ac65"/>
+            <path d="M27 29v14" stroke="#fff0bd" stroke-linecap="round"/>
+            <rect x="9" y="8" width="39" height="18" rx="5" fill="#f18b70"/>
+            <path d="M16 9v16m26-16v16" stroke="#874f3a"/>
+            <path d="M19 12h18" stroke="#ffdcb0" stroke-linecap="round"/>
+          </g>
+        </svg>
+        <span id="hammer-button-note">1万分</span>
+      </button>
+    </footer>
+    <dialog id="menu-dialog" aria-labelledby="menu-title">
+      <header class="sheet-head"><h2 id="menu-title">游戏暂停</h2><button type="button" class="close" data-close aria-label="继续游戏">×</button></header>
+      <div class="menu-list">
+        <button type="button" id="leaderboard-open">本机成绩<span aria-hidden="true">›</span></button>
+        <details><summary>玩法说明</summary>
+          <p>拖动选择位置，松手放下角色。相同角色碰在一起会升一阶，两条大肥鱼可以合成乖露露。角色越过水位线 3 秒，本局结束。</p>
+          <p>快速连续合成 3 次起有连击加分。每 <b class="hammer-price"></b> 本局积分可用一次重锤，点中角色才会扣分。</p>
+          <a href="https://github.com/Koloyaaa/DaFeiYu" target="_blank" rel="noopener noreferrer">原作 © DornGames · LéoWEE</a>
+        </details>
+        <button type="button" id="fullscreen-toggle" hidden>进入全屏</button>
+        <a href="/">返回个人主页<span aria-hidden="true">›</span></a>
+        <button type="button" id="restart-open">重新开始<span aria-hidden="true">↻</span></button>
+      </div>
+      <button type="button" class="primary-button" data-close>继续游戏</button>
+    </dialog>
+    <dialog id="restart-dialog" aria-labelledby="restart-title">
+      <h2 id="restart-title">重新开始？</h2>
+      <p>本局成绩会保存在这台设备上，新一局从 0 分开始。</p>
+      <button type="button" class="primary-button" id="restart-button">确认重开</button>
+      <button type="button" class="secondary-button" data-close>返回菜单</button>
+    </dialog>
+    <dialog id="achievement-dialog" class="celebration" aria-labelledby="achievement-title">
+      <p id="achievement-tier" class="tier"></p>
+      <img id="achievement-avatar" width="128" height="128" alt="">
+      <h2 id="achievement-title"></h2><p id="achievement-copy"></p>
+      <button type="button" id="achievement-continue" class="primary-button">继续游戏</button>
+    </dialog>
+    <dialog id="game-over-dialog" class="celebration" aria-labelledby="result-title">
+      <img id="result-avatar" width="82" height="82" alt="">
+      <h2 id="result-title">本局结束</h2><p id="result-copy"></p>
+      <div class="result-stats">本局积分<strong id="result-score">0</strong></div>
+      <p id="result-leaderboard-status" role="status"></p>
+      <button id="dialog-restart" type="button" class="primary-button">再玩一局</button>
+      <button id="save-result-screenshot" type="button" class="secondary-button"><span id="save-result-screenshot-label">保存战绩截图</span></button>
+      <p id="screenshot-status" role="status" hidden></p>
+    </dialog>
+    <dialog id="run-recovery-dialog" aria-labelledby="run-recovery-title">
+      <h2 id="run-recovery-title">接着上次玩？</h2><p id="run-recovery-summary"></p>
+      <button id="run-recovery-continue" type="button" class="primary-button">继续上一局</button>
+      <button id="run-recovery-restart" type="button" class="secondary-button">记录成绩并重开</button>
+    </dialog>
+      <dialog id="leaderboard-dialog" class="leaderboard-dialog leaderboard-main-dialog" aria-labelledby="leaderboard-title">
+        <header class="leaderboard-header">
+          <div>
+
+            <h2 id="leaderboard-title">本机成绩</h2>
+          </div>
+          <button id="leaderboard-close" class="leaderboard-close" type="button" aria-label="返回菜单">×</button>
+        </header>
+        <div class="leaderboard-scroll-content">
+          <section class="leaderboard-player" aria-label="本地玩家名片">
+            <div class="leaderboard-profile-summary">
+              <img id="leaderboard-profile-avatar" class="leaderboard-avatar" alt="玩家头像" />
+              <div class="leaderboard-profile-copy">
+                <span>本机名片</span>
+                <strong id="leaderboard-profile-name"></strong>
+              </div>
+              <button id="leaderboard-profile-edit" class="text-button" type="button" aria-expanded="false" aria-controls="leaderboard-profile-form">编辑</button>
+            </div>
+            <form id="leaderboard-profile-form" class="leaderboard-profile-form" hidden>
+              <label for="leaderboard-name">昵称</label>
+              <input id="leaderboard-name" name="name" type="text" maxlength="16" autocomplete="nickname" required />
+              <label for="leaderboard-avatar-choice">头像</label>
+              <div class="leaderboard-avatar-picker">
+                <img id="leaderboard-avatar-preview" class="leaderboard-avatar" alt="当前选择的头像预览" />
+                <select id="leaderboard-avatar-choice" name="avatar" aria-label="选择头像" required></select>
+              </div>
+              <div class="leaderboard-profile-actions">
+                <button class="primary-button" type="submit">保存到本机</button>
+                <button id="leaderboard-profile-cancel" class="text-button" type="button">取消</button>
+              </div>
+              <p class="leaderboard-note">昵称和头像用于记录接下来的对局。</p>
+            </form>
+          </section>
+
+          <p id="leaderboard-status" class="leaderboard-status" role="status" aria-live="polite">本机排行榜</p>
+          <ol id="leaderboard-list" class="leaderboard-list" aria-label="排行榜前 20 名"></ol>
+          <div class="leaderboard-footer">
+            <span>保留本机积分最高的 20 局</span>
+            <button id="leaderboard-refresh" class="text-button" type="button">刷新榜单</button>
+          </div>
+        </div>
+      </dialog>
+      <section id="asset-loader" class="asset-loader" role="status" aria-live="polite" aria-label="游戏素材加载状态">
+        <div class="asset-loader-card">
+          <img class="asset-loader-character" src="Assets/processed/乖露露.webp?v=1" width="448" height="448" alt="" fetchpriority="high" decoding="async" />
+          <h2 id="asset-loading-title">正在准备角色</h2>
+          <p id="asset-loading-message" class="asset-loading-message">正在加载角色。</p>
+          <div class="asset-progress-track" role="progressbar" aria-label="加载进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <span id="asset-progress" class="asset-progress"></span>
+          </div>
+          <p id="asset-loading-count" class="asset-loading-count">加载进度：0%</p>
+          <button id="asset-retry" class="primary-button asset-retry" type="button" hidden>重试加载</button>
+        </div>
+      </section>
+      <div id="announcer" class="sr-only" aria-live="polite"></div>
+  </main>
+  <script src="Assets/processed/manifest.js"></script>
+  <script src="leaderboard.js"></script>
+  <script src="ui-controls.js"></script>
+  <script src="game.js"></script>
+  <script src="result-screenshot.js"></script>
+</body>
+</html>

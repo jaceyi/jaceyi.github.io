@@ -1,11 +1,13 @@
 import { GameAssets, validateCatalog } from './runtime.js';
 
-export const resourceRoot = 'https://pub-1146e6c546da450f8ef2ce153c3e1fd3.r2.dev/cloud/';
+const cloudRoot = 'https://pub-1146e6c546da450f8ef2ce153c3e1fd3.r2.dev/cloud/';
 
+// Use the site's asset routes while preserving the original catalog and progress keys.
+export const resourceRoot = new URL('./cloud/', import.meta.url).href;
 export class BrowserAssets extends GameAssets {
   constructor() {
     super({ fileRoot: resourceRoot, catalogPath: 'catalog.json' });
-    this.catalogKey = 'spot:catalog:' + resourceRoot;
+    this.catalogKey = 'spot:catalog:' + cloudRoot;
     try { this.imageRevision = localStorage.getItem('spot:image-revision'); } catch {}
   }
 
@@ -23,7 +25,16 @@ export class BrowserAssets extends GameAssets {
     this.checkNote = '';
     const url = new URL(this.fileID(this.config.catalogPath));
     url.searchParams.set('check', Date.now());
-    const response = await fetch(url, { cache: 'no-store', credentials: 'omit' });
+    const options = { cache: 'no-store', credentials: 'omit' };
+    let response;
+    if (!navigator.serviceWorker?.controller) {
+      try {
+        response = await fetch(new URL('catalog.json' + url.search, cloudRoot),
+          { ...options, signal: AbortSignal.timeout(4500) });
+      } catch { /* The site's bundled copy is available without the CDN. */ }
+    }
+    this.liveCatalog = Boolean(response?.ok);
+    if (!response?.ok) response = await fetch(url, options);
     if (!response.ok) throw new Error('图鉴读取失败 HTTP ' + response.status);
     const raw = await response.text();
     const data = JSON.parse(raw);
@@ -38,12 +49,20 @@ export class BrowserAssets extends GameAssets {
 
   async fetchFile(path) {
     const url = new URL(this.fileID(path));
+    if (!navigator.serviceWorker?.controller && this.liveCatalog) {
+      return new URL(path + (this.imageRevision ? '?refresh=' + this.imageRevision : ''), cloudRoot).href;
+    }
     if (this.imageRevision) url.searchParams.set('refresh', this.imageRevision);
     return url.href;
   }
 
   async clearStageCache() {
     await super.clearStageCache();
+    if ('caches' in window && await caches.has('jace-home-spot-v1')) {
+      const library = await caches.open('jace-home-spot-v1');
+      const images = (await library.keys()).filter(key => new URL(key.url).pathname.startsWith('/spot/cloud/stages/'));
+      await Promise.all(images.map(key => library.delete(key)));
+    }
     this.imageRevision = String(Date.now());
     try { localStorage.setItem('spot:image-revision', this.imageRevision); } catch {}
   }

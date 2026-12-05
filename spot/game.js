@@ -15,6 +15,11 @@ globalThis.GameGlobal = {};
 class WebGame extends Game {
   loop(now) {
     super.loop(now);
+    const homeLink = this.screen === 'home' && !this.modal && !preview;
+    if (this.homeLink !== homeLink) {
+      this.homeLink = homeLink;
+      document.body.classList.toggle('at-game-home', homeLink);
+    }
     const offset = this.listLayer?.offset;
     if (!this.active || (this.hits === this.lastActions && offset === this.lastOffset)) return;
     this.lastActions = this.hits;

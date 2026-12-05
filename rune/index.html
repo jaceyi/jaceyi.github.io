@@ -11,7 +11,11 @@ body.touch #touch{display:block}#stick,#cast{pointer-events:auto;position:absolu
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 
 @media(max-width:650px) and (orientation:portrait){#cover>.book{text-shadow:0 1px 4px #162a25,0 0 14px #1b302b99}#cover{background:linear-gradient(180deg,#20363552,transparent 16%),linear-gradient(0deg,#122e2cf0 0%,#15332dda 22%,#16342c88 42%,transparent 71%)}}
-</style></head>
+.arcade-home{align-self:center;display:inline-flex;align-items:center;min-height:44px;color:inherit;font:inherit;font-size:14px;text-underline-offset:4px}
+</style><link rel="manifest" href="/manifest.json">
+  <link rel="apple-touch-icon" href="/static/images/home-180.png">
+  <script defer src="/static/scripts/pwa.js"></script>
+</head>
 <body data-mode="boot">
 <canvas id="world" aria-label="栖霞观，第一人称游戏场景"></canvas>
 <div id="vignette"></div><div id="damage"></div>
@@ -19,7 +23,7 @@ body.touch #touch{display:block}#stick,#cast{pointer-events:auto;position:absolu
   <div class="book"><span class="seal smallSeal" aria-hidden="true">山<br>志</span><span>栖霞山志</span><i></i><span>伏妖篇</span></div>
   <article class="coverText"><div class="titleRow"><h1>叩山</h1><span class="seal titleSeal">栖霞<br>伏妖</span></div>
   <p class="poem">昨夜，山中三声钟响。<br>今晨，观中只剩一口哑钟。</p>
-  <div class="actions"><button id="start" class="primary" disabled>正在入画</button><button id="guide" class="quiet">术法谱</button></div></article>
+  <div class="actions"><button id="start" class="primary" disabled>正在入画</button><button id="guide" class="quiet">术法谱</button><a class="arcade-home" href="/">返回主页</a></div></article>
   <div class="coverFoot"><span>栖霞观</span><i></i><span>卯时 · 雨霁</span></div>
 </section>
 <section id="hud" aria-label="对局信息">

@@ -32,6 +32,7 @@
 }
 
 .tags-title {
+  color: #000;
   margin-bottom: 10px;
   font-size: 14px;
   padding-bottom: 10px;
@@ -113,6 +114,7 @@
 }
 
 .banner-content {
+  z-index: 2;
   position: absolute;
   top: 30%;
   right: 0;
@@ -184,7 +186,7 @@
   }
 
   .banner-content {
-    position: fixed;
+    position: absolute;
     width: 90vw;
     top: 7%;
   }
@@ -205,3 +207,22 @@
     margin: 10px 0 16px;
   }
 }
+
+.site-glyph { display: grid; place-items: center; border-radius: 6px; font: bold 17px/1 system-ui; }
+.lexical-glyph { background: #242528; color: white; font-family: Georgia, serif; }
+.game-thumb { object-fit: cover; border-radius: 5px; }
+.footer-line { display: flex; justify-content: center; align-items: center; gap: 10px; }
+#install-site {
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: #bbb;
+  cursor: pointer;
+}
+#install-site:hover, #install-site:focus-visible { color: #333; text-decoration-color: currentColor; }
+#install-help { padding: 0 16px; line-height: 1.6; }

@@ -3,15 +3,19 @@
 
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta http-equiv="X-UA-Compatible" content="ie=edge">
   <meta name="keywords" content="jaceyi,Jace,JaceYi,Jace Yi,yi个程序猿,前端,前端开发">
   <meta name="description" content="Jace 的个人主页。" />
   <link rel="shortcut icon" type="image/x-icon" href="/favicon.ico" />
+  <meta name="theme-color" content="#ad5e48">
   <title>Jace's Home</title>
   <link rel="stylesheet" href="/static/styles/base.css">
   <link rel="stylesheet" href="/static/styles/index.css">
   <script src="/static/scripts/leaf.js"></script>
+  <link rel="manifest" href="/manifest.json">
+  <link rel="apple-touch-icon" href="/static/images/home-180.png">
+  <script defer src="/static/scripts/pwa.js"></script>
 </head>
 
 <body>
@@ -41,7 +45,7 @@
     <div class="tags">
       <h3 class="tags-title">LINKS</h3>
       <div class="tags-box">
-        <a class="tags-link" href="/wechat" rel="noopener">
+        <a class="tags-link" href="/wechat/" rel="noopener">
           <img class="tags-link-icon" src="/static/images/icons/wechat.ico" alt="Icon" />
           <span>微信</span>
         </a>
@@ -71,11 +75,11 @@
           <span>在线聊天室</span>
         </a>
         <a class="tags-link" href="https://task.jaceyi.com" target="_blank" rel="noopener">
-          <img class="tags-link-icon" src="https://task.jaceyi.com/favicon.svg" alt="Icon" />
+          <img class="tags-link-icon" src="/static/images/icons/task.svg" alt="" />
           <span>轻任务</span>
         </a>
         <a class="tags-link" href="https://lexical-editor-doc.web.app" target="_blank" rel="noopener">
-          <img class="tags-link-icon" src="https://lexical.dev/img/favicon.ico" alt="Icon" />
+          <span class="tags-link-icon site-glyph lexical-glyph" aria-hidden="true">L</span>
           <span>Lexical Editor</span>
         </a>
         <a class="tags-link" href="https://react-alert-confirm-doc.web.app" target="_blank" rel="noopener">
@@ -84,9 +88,34 @@
         </a>
       </div>
     </div>
+    <section class="tags" id="games" aria-labelledby="games-title">
+      <h3 class="tags-title" id="games-title">GAMES</h3>
+      <div class="tags-box">
+        <a class="tags-link" href="/lulu/">
+          <img class="tags-link-icon" src="/lulu/Assets/processed/乖露露.webp?v=1" alt="" />
+          <span>合成乖露露</span>
+        </a>
+        <a class="tags-link" href="/spot/">
+          <img class="tags-link-icon" src="/spot/cloud/assets/mark.svg#still" alt="" />
+          <span>橘猫陪你找不同</span>
+        </a>
+        <a class="tags-link" href="/rune/">
+          <img class="tags-link-icon game-thumb" src="/static/images/rune-cover.webp" alt="" />
+          <span>叩山</span>
+        </a>
+        <a class="tags-link" href="/tide/">
+          <img class="tags-link-icon game-thumb" src="/static/images/tide-cover.webp" alt="" />
+          <span>潮汐禁区</span>
+        </a>
+      </div>
+    </section>
   </div>
   <footer id="footer">
-    <p class="text"></p>
+    <div class="footer-line">
+      <p class="text"></p>
+      <button id="install-site" type="button" aria-controls="install-help" hidden>安装到主屏幕</button>
+    </div>
+    <p id="install-help" role="status" hidden></p>
   </footer>
   <script>
     (function () {

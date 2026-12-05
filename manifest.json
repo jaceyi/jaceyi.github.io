@@ -1,0 +1,17 @@
+{
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "name": "Jace 的个人主页",
+  "short_name": "Jace 的主页",
+  "description": "Jace 的个人主页和小游戏",
+  "lang": "zh-CN",
+  "display": "standalone",
+  "background_color": "#fff8ef",
+  "theme_color": "#ad5e48",
+  "icons": [
+    { "src": "/static/images/home-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/static/images/home-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/static/images/home-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
