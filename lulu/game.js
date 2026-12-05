@@ -11,7 +11,8 @@
   const FLOOR = 594;
   const DANGER_LINE = 118;
   const GAME_OVER_LINE_GRACE_SECONDS = 3;
-  const DROP_Y = 66;
+  // Align the underside of every starter a short distance above the waterline.
+  const SPAWN_BOTTOM = DANGER_LINE - 32;
   const DROP_INTERVAL = 0.35;
   // With the starter weights below, one DeepSeek typically earns about 10,000 base points.
   const HAMMER_COST = 10000;
@@ -107,11 +108,11 @@
   const scoreDialog = document.getElementById("leaderboard-dialog");
   document.querySelector(".hammer-price").textContent = HAMMER_COST_LABEL;
 
-  // Center the same physics world at every aspect ratio. Spare height extends the aiming area.
+  // Reserve enough room above the waterline for the tallest droppable character.
   let viewScale = 1;
   let viewLeft = 0;
   let viewTop = 0;
-  let dropY = DROP_Y;
+  const spawnAreaTop = SPAWN_BOTTOM - Math.max(...STARTER_WEIGHTS.map((_, level) => metricsFor(level).h)) - 6;
 
   let pieces = [];
   let particles = [];
@@ -139,6 +140,8 @@
   let pageIsHidden = document.visibilityState === "hidden";
   let pendingDropId = null;
   let activeTouchGesture = null;
+  const queuedDrops = [];
+  const boardSpace = canvas.parentElement;
   let lastFrame = 0;
   let simulationTime = 0;
   let lastDropAt = -Infinity;
@@ -295,6 +298,7 @@
   }
 
   function restoreSavedRun(saved) {
+    queuedDrops.length = 0;
     pieces = [];
     simulationTime = saved.simulationTime;
     for (const savedPiece of saved.pieces) {
@@ -600,15 +604,21 @@
   function updateTouchInstructions() {
     if (!touchInstructions) return;
     touchInstructions.textContent = gameOver ? "本局结束" : hammerTargeting
-      ? "点角色砸掉，再点锤子取消" : "拖动选位，松手落下";
+      ? "点角色砸掉，再点锤子取消" : queuedDrops.length ? `等待落下 · ${queuedDrops.length}` : "拖动选位，松手落下";
   }
 
-  function dropCharacter() {
-    if (!assetsReady || gameOver) return;
+  function requestDrop() {
+    queuedDrops.push(aimX);
+    releaseNextDrop();
+    updateTouchInstructions();
+  }
+
+  function releaseNextDrop() {
+    if (!queuedDrops.length) return;
     if (pendingDropId !== null || simulationTime - lastDropAt < DROP_INTERVAL) return;
     const metrics = metricsFor(currentLevel);
-    const x = clamp(aimX, LEFT + metrics.w / 2, RIGHT - metrics.w / 2);
-    const dropped = addPiece(currentLevel, x, dropY + metrics.h / 2);
+    const x = clamp(queuedDrops.shift(), LEFT + metrics.w / 2, RIGHT - metrics.w / 2);
+    const dropped = addPiece(currentLevel, x, SPAWN_BOTTOM - metrics.h / 2);
     roundStarted = true;
     lastDropAt = simulationTime;
     setPendingDrop(dropped.id);
@@ -732,50 +742,34 @@
     const { width, height } = canvas.getBoundingClientRect();
     if (!width || !height) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    viewScale = Math.min(width / W, height / H);
-    viewLeft = (width - W * viewScale) / 2;
-    viewTop = height - H * viewScale;
-    dropY = DROP_Y - Math.min(160, viewTop / viewScale);
+    const board = boardSpace.getBoundingClientRect();
+    const bounds = canvas.getBoundingClientRect();
+    // Keep the 372 × 476 pool at a uniform scale. The layout reserves space for the HUD.
+    const bottom = FLOOR + 8;
+    viewScale = Math.min(board.width / (RIGHT - LEFT + 16), board.height / (bottom - spawnAreaTop));
+    if (viewScale <= 0) return;
+    viewLeft = board.left - bounds.left + (board.width - W * viewScale) / 2;
+    viewTop = board.bottom - bounds.top - bottom * viewScale;
     canvas.width = Math.round(width * dpr);
     canvas.height = Math.round(height * dpr);
     context.setTransform(dpr * viewScale, 0, 0, dpr * viewScale, dpr * viewLeft, dpr * viewTop);
     draw();
   }
 
-  canvas.addEventListener("pointermove", (event) => {
-    if (event.pointerType === "mouse") {
-      aimX = pointerX(event);
-      if (hammerTargeting) hammerAimY = pointerY(event);
-      return;
-    }
-    const gesture = activeTouchGesture;
-    if (!gesture || gesture.pointerId !== event.pointerId) return;
-    aimX = pointerX(event);
-    if (gesture.usingHammer) hammerAimY = pointerY(event);
-  });
-  canvas.addEventListener("pointerdown", (event) => {
-    if (event.button !== undefined && event.button !== 0) return;
-    event.preventDefault();
-    if (!assetsReady || gameOver) return;
-    canvas.focus({ preventScroll: true });
-    if (event.pointerType === "mouse") {
-      aimX = pointerX(event);
-      if (hammerTargeting) {
-        hammerAimY = pointerY(event);
-        useHammerAt(aimX, hammerAimY);
-        return;
-      }
-      dropCharacter();
-      return;
-    }
-    if (activeTouchGesture) return;
+  window.addEventListener("pointermove", (event) => {
+    const tracking = activeTouchGesture?.pointerId === event.pointerId;
+    if (!tracking && !(event.pointerType === "mouse" && event.target === canvas && !activeTouchGesture)) return;
     aimX = pointerX(event);
     if (hammerTargeting) hammerAimY = pointerY(event);
-    activeTouchGesture = {
-      pointerId: event.pointerId,
-      usingHammer: hammerTargeting,
-    };
-    if (canvas.setPointerCapture) canvas.setPointerCapture(event.pointerId);
+  });
+  canvas.addEventListener("pointerdown", (event) => {
+    if (!event.isPrimary || event.button !== 0 || !assetsReady || isPlayPaused()) return;
+    event.preventDefault();
+    canvas.focus({ preventScroll: true });
+    aimX = pointerX(event);
+    if (hammerTargeting) hammerAimY = pointerY(event);
+    activeTouchGesture = { pointerId: event.pointerId, usingHammer: hammerTargeting };
+    canvas.setPointerCapture(event.pointerId);
   });
   window.addEventListener("pointerup", (event) => {
     const gesture = activeTouchGesture;
@@ -787,13 +781,13 @@
       hammerAimY = pointerY(event);
       useHammerAt(aimX, hammerAimY);
     } else {
-      dropCharacter();
+      requestDrop();
     }
-    updateTouchInstructions();
-  });
+  }, true);
   window.addEventListener("pointercancel", (event) => {
     if (activeTouchGesture?.pointerId === event.pointerId) activeTouchGesture = null;
-  });
+  }, true);
+  window.addEventListener("blur", () => { activeTouchGesture = null; });
   document.getElementById("restart-button").addEventListener("click", () => {
     restartDialog.close();
     menuDialog.close();
@@ -848,7 +842,11 @@
     showComboToast(combo.count, combo.totalBonus, combo.stageName);
   });
   hammerButton.addEventListener("click", beginHammerTargeting);
-  if (window.ResizeObserver) new ResizeObserver(resizeCanvas).observe(canvas);
+  if (window.ResizeObserver) {
+    const observer = new ResizeObserver(resizeCanvas);
+    observer.observe(canvas);
+    observer.observe(boardSpace);
+  }
   window.addEventListener("resize", resizeCanvas);
   window.addEventListener("pagehide", saveRunState);
   window.addEventListener("beforeunload", saveRunState);
@@ -893,11 +891,12 @@
       aimX = clamp(aimX + (event.key === "ArrowLeft" ? -22 : 22), LEFT + 14, RIGHT - 14);
     } else if (event.code === "Space" || event.key === "Enter") {
       event.preventDefault();
-      dropCharacter();
+      if (!event.repeat) requestDrop();
     }
   });
 
   function restart() {
+    queuedDrops.length = 0;
     pendingSavedRun = null;
     clearSavedRun();
     if (recoveryDialog.open) recoveryDialog.close();
@@ -976,6 +975,8 @@
       }
     }
     bounds = pieceSilhouetteAabb(piece);
+    // Once the previous piece clears the spawn area, the next release can use it.
+    if (piece.id === pendingDropId && bounds.top > SPAWN_BOTTOM + 2) setPendingDrop(null);
     if (bounds.bottom > FLOOR) {
       piece.y -= bounds.bottom - FLOOR;
       if (piece.id === pendingDropId && piece.vy > 0) setPendingDrop(null);
@@ -1014,6 +1015,7 @@
 
   function update(dt) {
     simulationTime += dt;
+    releaseNextDrop();
     const substep = dt / PHYSICS_SUBSTEPS;
     let merged = false;
 
@@ -1599,6 +1601,7 @@
   function finishGame() {
     if (gameOver) return;
     gameOver = true;
+    queuedDrops.length = 0;
     clearSavedRun();
     hammerTargeting = false;
     activeTouchGesture = null;
@@ -1627,9 +1630,11 @@
   }
 
   function drawBackground() {
-    // The watercolor pool is painted by CSS; the rails mark the exact collision limits.
-    context.clearRect(-viewLeft / viewScale - 1, -viewTop / viewScale - 1,
-      W + 2 * viewLeft / viewScale + 2, H + viewTop / viewScale + 2);
+    // The scenery canvas is static. Draw the collision rails on the gameplay layer.
+    context.save();
+    context.resetTransform();
+    context.clearRect(0, 0, canvas.width, canvas.height);
+    context.restore();
     const warning = pieces.some(piece => piece.dangerTime > 0);
     context.save();
     context.lineJoin = "round";
@@ -1696,7 +1701,7 @@
 
     const previewMetrics = metricsFor(currentLevel);
     const aimXClamped = clamp(aimX, LEFT + previewMetrics.w / 2, RIGHT - previewMetrics.w / 2);
-    const previewY = dropY + previewMetrics.h / 2;
+    const previewY = SPAWN_BOTTOM - previewMetrics.h / 2;
     const previewBounds = pieceAabb({ level: currentLevel, x: aimXClamped, y: previewY, w: previewMetrics.w, h: previewMetrics.h, angle: 0 });
     context.save();
     context.setLineDash([3, 6]);
@@ -1762,8 +1767,8 @@
     }
     const dt = lastFrame ? Math.min((timestamp - lastFrame) / 1000, 0.032) : 0;
     lastFrame = timestamp;
-    if (!isPlayPaused() && dt > 0) update(dt);
-    else activeTouchGesture = null;
+    if (isPlayPaused()) activeTouchGesture = null;
+    else if (dt > 0) update(dt);
     draw();
     requestAnimationFrame(frame);
   }

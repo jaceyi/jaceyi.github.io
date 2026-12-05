@@ -5,6 +5,8 @@
   --paper: #fff9e9;
   --line: #b4bda3;
   --teal: #19675f;
+  --focus-blue: #327b9a;
+  --focus-halo: 0 0 0 2px var(--focus-blue), 0 0 5px 4px rgb(119 197 226 / 42%);
   --page: #d8e9dd;
   --round: ui-rounded, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
   color: var(--ink);
@@ -18,15 +20,23 @@ button, input, select, summary { font: inherit; color: inherit; }
 button, summary { cursor: pointer; touch-action: manipulation; }
 button { min-height: 44px; border: 0; }
 button:active:not(:disabled) { transform: translateY(2px); }
-button:focus-visible, summary:focus-visible, a:focus-visible, canvas:focus-visible { outline: 3px solid #be583e; outline-offset: 2px; }
 h1, h2, p, figure { margin: 0; }
 .app-shell {
   position: relative; isolation: isolate; display: flex; flex-direction: column;
-  width: min(100%, 510px); height: 100vh; height: 100dvh; margin: auto; overflow: hidden;
+  width: 100%; height: 100vh; height: 100dvh; margin: auto; overflow: hidden;
   padding: max(10px, env(safe-area-inset-top)) max(0px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(0px, env(safe-area-inset-left));
-  background: #d1f1e3 url("Assets/illustrations/poolside.webp") center / cover no-repeat;
+  background: linear-gradient(#76d9e2, #a7e7ee 42%, #b8eced 76%, #8edce2);
   user-select: none; -webkit-user-select: none;
 }
+.pool-scenery { position: absolute; inset: 0; overflow: hidden; pointer-events: none; background: #afebdb; }
+.pool-painting { position: absolute; inset: 0; width: 100%; height: 100%; }
+.pool-scenery img { position: absolute; display: block; height: auto; }
+.palm-left { left: 0; top: 0; width: clamp(78px, 17vw, 112px); }
+.palm-right { right: 0; top: 0; width: clamp(72px, 15vw, 112px); }
+.sailboat { left: 62%; bottom: calc(100% - var(--horizon, 66px) - 4px); width: clamp(14px, 2.6vw, 26px); }
+.swim-ring { right: 0; top: calc(var(--rim, 78px) - 2px); width: clamp(40px, 8vw, 68px); }
+.game-header, .hud, .play-dock { z-index: 2; pointer-events: none; }
+.game-header button, .play-dock button { pointer-events: auto; }
 .game-header, .hud, .play-dock { display: flex; align-items: center; justify-content: space-between; flex: 0 0 auto; }
 .game-header { padding: 3px 17px 0; }
 .game-header h1 { line-height: 0; }
@@ -50,10 +60,10 @@ h1, h2, p, figure { margin: 0; }
 .next-piece div { min-width: 35px; }
 .next-piece strong { display: block; font-size: 13px; line-height: 1.2; }
 .next-piece img { width: 42px; height: 42px; object-fit: contain; }
-.playfield { position: relative; flex: 1 1 auto; min-height: 0; }
-#game { width: 100%; height: 100%; display: block; touch-action: none; -webkit-touch-callout: none; outline-offset: -4px; }
+.playfield { flex: 1 1 auto; min-height: 0; min-width: 0; }
+#game { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; display: block; touch-action: none; -webkit-touch-callout: none; outline: none; }
 .game-toast {
-  position: absolute; z-index: 1; left: 50%; bottom: 11%; transform: translateX(-50%);
+  position: absolute; z-index: 3; left: 50%; bottom: 11%; transform: translateX(-50%);
   width: max-content; max-width: 83%; padding: 8px 15px; border-radius: 14px; pointer-events: none;
   color: #fffae7; background: #245751ed; text-align: center; white-space: pre-line; font-size: 13px; font-weight: 650;
 }
@@ -71,13 +81,13 @@ h1, h2, p, figure { margin: 0; }
 }
 .hammer svg { margin-top: -5px; }
 .hammer span {
-  position: absolute; left: 50%; bottom: -3px; transform: translateX(-50%);
+  position: absolute; left: 50%; bottom: 0; transform: translateX(-50%);
   padding: 0 8px; color: #fff9e7; background: #78513d; border: 1px solid #fff4cf; border-radius: 8px;
   font-size: 11px; font-weight: 800; white-space: nowrap;
 }
 .hammer[data-ready="true"] { background: #ffcf77; border-color: #a55a39; }
 .hammer[data-ready="true"] span { background: #a54832; }
-.hammer[aria-pressed="true"] { outline: 3px solid #29746c; outline-offset: 2px; }
+.hammer[aria-pressed="true"] { background: #dff1fa; border-color: var(--focus-blue); }
 .hammer:disabled { opacity: .6; }
 
 dialog, .asset-loader-card {
@@ -150,12 +160,38 @@ dialog p { margin-block: 8px; color: var(--muted); font-size: 14px; }
   .hammer svg { width: 35px; height: 35px; }
   .game-header { padding-top: 0; }
 }
-@media (orientation: landscape) and (max-height: 550px) {
-  .app-shell { max-width: 600px; }
-  .hud { position: absolute; top: 55px; inset-inline: 0; z-index: 1; pointer-events: none; }
-  .play-dock { position: absolute; inset-inline: 0; bottom: max(8px,env(safe-area-inset-bottom)); pointer-events: none; }
-  .play-dock button { pointer-events: auto; }
-  .lulu-hint { max-width: 25%; }
+@media (min-width: 620px) and (orientation: portrait) {
+  .app-shell { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
+  .game-header, .hud { grid-area: 1 / 1; }
+  .hud { justify-self: center; align-self: center; gap: 12px; padding: 0; }
+  .playfield { grid-row: 2; }
+}
+@media (orientation: landscape) {
+  .app-shell { --rail: clamp(95px, 20vw, 190px); display: grid;
+    grid-template-columns: var(--rail) minmax(0, 1fr) var(--rail); grid-template-rows: auto 1fr auto; }
+  .game-header, .play-dock { display: contents; }
+  .game-header h1, .menu-pill, .lulu-hint, .hammer { position: relative; z-index: 2; align-self: center; justify-self: center; }
+  .game-header h1 { grid-area: 1 / 1; }
+  .game-header h1 img { width: calc(var(--rail) - 12px); }
+  .menu-pill { grid-area: 1 / 3; }
+  .hud { grid-area: 2 / 1; flex-direction: column; align-self: start; align-items: center; gap: 10px; }
+  .playfield { grid-area: 1 / 2 / 4 / 3; }
+  .lulu-hint { grid-area: 3 / 1; pointer-events: none; }
   .lulu-hint img { display: none; }
+  .hammer { grid-area: 3 / 3; }
 }
 @media (prefers-reduced-motion: reduce) { dialog[open] { animation: none; } }
+
+/* The focused control replaces its directional raised shadow with an even halo. */
+:is(button, a[href], summary, input, select):focus-visible,
+.app-shell:has(#game:focus-visible) .lulu-hint span {
+  outline: none;
+  box-shadow: var(--focus-halo);
+}
+@media (forced-colors: active) {
+  :is(button, a[href], summary, input, select):focus-visible,
+  .app-shell:has(#game:focus-visible) .lulu-hint span {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+}

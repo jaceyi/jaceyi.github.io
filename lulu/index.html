@@ -11,11 +11,17 @@
   <link rel="manifest" href="/manifest.json">
   <link rel="apple-touch-icon" href="/static/images/home-180.png">
   <script defer src="/static/scripts/pwa.js"></script>
-  <link rel="preload" as="image" href="Assets/illustrations/poolside.webp">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <main class="app-shell">
+    <div class="pool-scenery" aria-hidden="true">
+      <canvas class="pool-painting"></canvas>
+      <img class="palm-left" src="Assets/illustrations/palm-left.webp" width="223" height="205" alt="">
+      <img class="palm-right" src="Assets/illustrations/palm-right.webp" width="225" height="144" alt="">
+      <img class="sailboat" src="Assets/illustrations/sailboat.webp" width="56" height="73" alt="">
+      <img class="swim-ring" src="Assets/illustrations/swim-ring.webp" width="141" height="215" alt="">
+    </div>
     <header class="game-header">
       <h1><img src="Assets/illustrations/title.webp" width="750" height="247" alt="合成乖露露" fetchpriority="high"></h1>
       <button type="button" id="menu-open" class="menu-pill" aria-haspopup="dialog">
@@ -151,6 +157,7 @@
   <script src="Assets/processed/manifest.js"></script>
   <script src="leaderboard.js"></script>
   <script src="ui-controls.js"></script>
+  <script src="pool-scene.js"></script>
   <script src="game.js"></script>
   <script src="result-screenshot.js"></script>
 </body>
