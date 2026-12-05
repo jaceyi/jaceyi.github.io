@@ -1,5 +1,5 @@
 // Change the shell revision when a bundled page, script or image changes.
-const SHELL = 'jace-home-shell-20261206-8';
+const SHELL = 'jace-home-shell-20261206-9';
 const LIBRARY = 'jace-home-spot-v1';
 const CLOUD = '/spot/cloud/';
 const R2 = 'https://pub-1146e6c546da450f8ef2ce153c3e1fd3.r2.dev/cloud/';
@@ -14,7 +14,7 @@ const core = [
     'rune-cover.webp', 'tide-cover.webp', 'rq-wx.jpg'].map(file => '/static/images/' + file),
   ...['wechat.ico', 'qq.png', 'github.svg', 'telegram.svg', 'email.png', 'chat.ico', 'react.ico', 'task.svg']
     .map(file => '/static/images/icons/' + file),
-  ...['styles.css', 'ui-controls.js', 'game.js', 'leaderboard.js', 'result-screenshot.js',
+  ...['styles.css?v=69d1f23407f0', 'ui-controls.js', 'game.js?v=6f3cc0878fd6', 'leaderboard.js', 'result-screenshot.js',
     'vendor/html2canvas.min.js', 'Assets/processed/manifest.js',
     'pool-scene.js', 'Assets/illustrations/title.webp', 'Assets/illustrations/poolside.webp'].map(file => '/lulu/' + file),
   ...['palm-left', 'palm-right', 'swim-ring', 'sailboat'].map(name => '/lulu/Assets/illustrations/' + name + '.webp'),
