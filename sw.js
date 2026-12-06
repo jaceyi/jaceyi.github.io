@@ -1,11 +1,11 @@
 // Change the shell revision when a bundled page, script or image changes.
-const SHELL = 'jace-home-shell-20261206-9';
+const SHELL = 'jace-home-shell-20261207-1';
 const LIBRARY = 'jace-home-spot-v1';
 const CLOUD = '/spot/cloud/';
 const R2 = 'https://pub-1146e6c546da450f8ef2ce153c3e1fd3.r2.dev/cloud/';
 const CATALOG = CLOUD + 'catalog.json';
 const AVATARS = '/lulu/Assets/processed/manifest.json';
-const pages = ['/', '/wechat/', '/lulu/', '/spot/', '/rune/', '/tide/'];
+const pages = ['/', '/wechat/', '/lulu/', '/spot/', '/rune/', '/tide/', '/dream/'];
 const core = [
   ...pages, '/favicon.ico', '/manifest.json',
   '/static/styles/base.css', '/static/styles/index.css', '/static/styles/wechat.css',
@@ -20,6 +20,7 @@ const core = [
   ...['palm-left', 'palm-right', 'swim-ring', 'sailboat'].map(name => '/lulu/Assets/illustrations/' + name + '.webp'),
   ...['style.css', 'game.js', 'runtime.js', 'catalog.js', 'icons.js', 'journal.js', 'board.js', 'platform.js']
     .map(file => '/spot/' + file),
+  ...['style.css', 'motion.css', 'game.js', 'app.js', 'icon.png'].map(file => '/dream/' + file),
   CATALOG, CLOUD + 'assets/fonts/tabby-soft-round.ttf', CLOUD + 'assets/mark.svg'
 ];
 
