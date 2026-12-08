@@ -1,5 +1,5 @@
 // Change the shell revision when a bundled page, script or image changes.
-const SHELL = 'jace-home-shell-20261207-1';
+const SHELL = 'jace-home-shell-20261208-14';
 const LIBRARY = 'jace-home-spot-v1';
 const CLOUD = '/spot/cloud/';
 const R2 = 'https://pub-1146e6c546da450f8ef2ce153c3e1fd3.r2.dev/cloud/';
@@ -14,10 +14,11 @@ const core = [
     'rune-cover.webp', 'tide-cover.webp', 'rq-wx.jpg'].map(file => '/static/images/' + file),
   ...['wechat.ico', 'qq.png', 'github.svg', 'telegram.svg', 'email.png', 'chat.ico', 'react.ico', 'task.svg']
     .map(file => '/static/images/icons/' + file),
-  ...['styles.css?v=69d1f23407f0', 'ui-controls.js', 'game.js?v=6f3cc0878fd6', 'leaderboard.js', 'result-screenshot.js',
+  ...['styles.css?v=2249fce37916', 'ui-controls.js', 'audio.js?v=18caa1f5c9ac', 'whale-scene.js?v=1c653ae68804', 'game.js?v=f0f1cd4995f0', 'leaderboard.js', 'result-screenshot.js',
     'vendor/html2canvas.min.js', 'Assets/processed/manifest.js',
-    'pool-scene.js', 'Assets/illustrations/title.webp', 'Assets/illustrations/poolside.webp'].map(file => '/lulu/' + file),
-  ...['palm-left', 'palm-right', 'swim-ring', 'sailboat'].map(name => '/lulu/Assets/illustrations/' + name + '.webp'),
+    'pool-scene.js?v=e40aaf5fd84b', 'Assets/illustrations/title.webp'].map(file => '/lulu/' + file),
+  ...['palm-left', 'palm-right', 'swim-ring', 'sailboat', 'cloud-large', 'cloud-small',
+    'sea-surface', 'sun-reflection', 'pool-rim', 'pool-water', 'lulu-blink'].map(name => '/lulu/Assets/illustrations/' + name + '.webp'),
   ...['style.css', 'game.js', 'runtime.js', 'catalog.js', 'icons.js', 'journal.js', 'board.js', 'platform.js']
     .map(file => '/spot/' + file),
   ...['style.css', 'motion.css', 'game.js', 'app.js', 'icon.png'].map(file => '/dream/' + file),

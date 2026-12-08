@@ -3,12 +3,25 @@
   const scene = document.querySelector(".pool-scenery");
   const canvas = scene.querySelector("canvas");
   const ctx = canvas.getContext("2d");
-  const art = new Image();
+  if (!ctx) return;
   let nextFrame = 0;
+
+  function texture(name) {
+    const image = new Image();
+    image.addEventListener("load", schedule, { once: true });
+    image.src = "Assets/illustrations/" + name + ".webp";
+    return image;
+  }
+
+  const largeCloud = texture("cloud-large");
+  const smallCloud = texture("cloud-small");
+  const sea = texture("sea-surface");
+  const reflection = texture("sun-reflection");
+  const wall = texture("pool-rim");
+  const water = texture("pool-water");
 
   function paint() {
     nextFrame = 0;
-    if (!art.naturalWidth || !ctx) return;
     const w = scene.clientWidth, h = scene.clientHeight;
     if (!w || !h) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -29,8 +42,8 @@
     ctx.fillRect(0, 0, w, rim + 1);
 
     // A feathered patch keeps the original painted cloud and ragged brush edges.
-    ctx.drawImage(featheredSample(225, 8, 255, 104, "edges"), w * .28 - 80 * unit, 4 * unit, 255 * unit, 104 * unit);
-    ctx.drawImage(featheredSample(650, 73, 176, 54, "edges"), w * .73, horizon * .33, 146 * unit, 45 * unit);
+    if (largeCloud.naturalWidth) ctx.drawImage(largeCloud, w * .28 - 80 * unit, 4 * unit, 255 * unit, 104 * unit);
+    if (smallCloud.naturalWidth) ctx.drawImage(smallCloud, w * .73, horizon * .33, 146 * unit, 45 * unit);
 
     // Draw the mountain skyline as two irregular, receding ridges. The wavelength
     // is measured in screen pixels so a wider view reveals more coastline.
@@ -56,19 +69,25 @@
     ctx.fillStyle = "#fff4bd"; ctx.beginPath(); ctx.arc(sunX, horizon, sunRadius, Math.PI, Math.PI * 2); ctx.fill();
 
     function ribbon(image, y, height, scale) {
-      const span = Math.max(1, Math.round(image.width * scale));
+      if (!image.naturalWidth) return;
+      const span = Math.max(1, Math.round(image.naturalWidth * scale));
       for (let x = 0; x < w; x += span) ctx.drawImage(image, x, y, span, height);
     }
-    ribbon(featheredSample(445, 202, 205, 26, "wrap"), horizon, rim - horizon + 1, unit * 1.4);
+    ribbon(sea, horizon, rim - horizon + 1, unit * 1.4);
     // The painted reflection sits directly under the disk rather than repeating across the sea.
-    ctx.drawImage(featheredSample(257, 199, 160, 30, "sides"), sunX - 80 * unit, horizon, 160 * unit, rim - horizon);
+    if (reflection.naturalWidth) ctx.drawImage(reflection, sunX - 80 * unit, horizon, 160 * unit, rim - horizon);
 
     const lipHeight = Math.round(51 * unit);
     const waterY = rim + lipHeight;
+    if (water.naturalWidth) paintWater(w, h, waterY);
+    ribbon(wall, rim, Math.round(wall.naturalHeight * unit), unit);
+  }
+
+  function paintWater(w, h, waterY) {
     // Nine-slice the underwater painting. Corner tiles and flowers scale uniformly;
     // only the quiet open water between them expands with the pool.
     const edge = Math.min(.61, w / 860, (h - waterY) / 650);
-    const sx = [0, 340, 642, 941], sy = [468, 660, 1290, 1672];
+    const sx = [0, 340, 642, 941], sy = [0, 192, 822, water.naturalHeight];
     const dx = [0, Math.round(340 * edge), w - Math.round(299 * edge), w];
     const dy = [waterY, waterY + Math.round(192 * edge), h - Math.round(382 * edge), h];
     // An odd count joins both end tiles to their matching painted edges.
@@ -94,53 +113,12 @@
         ctx.save();
         ctx.translate(col.origin, row.origin);
         ctx.scale(col.scale, row.scale);
-        ctx.drawImage(art, col.source, row.source, col.sample, row.sample, 0, 0, col.size, row.size);
+        ctx.drawImage(water, col.source, row.source, col.sample, row.sample, 0, 0, col.size, row.size);
         ctx.restore();
       }
     }
-    // Keep the stone lip, tiled wall and the rippling light below it in registration.
-    ribbon(featheredSample(131, 228, 662, 253, "wall"), rim, Math.round(253 * unit), unit);
-  }
-
-  const samples = new Map();
-  function featheredSample(x, y, w, h, mode) {
-    const key = [x, y, w, h, mode].join(",");
-    if (samples.has(key)) return samples.get(key);
-    const layer = document.createElement("canvas");
-    const wrap = mode === "wall" || mode === "wrap";
-    const overlap = wrap ? 24 : 0;
-    layer.width = w - overlap;
-    layer.height = h;
-    const c = layer.getContext("2d");
-    if (wrap) {
-      // Cross-fade the two ends of a brushstroke so neighboring spans need no mirror seam.
-      c.drawImage(art, x + w - overlap, y, overlap, h, 0, 0, overlap, h);
-      const fade = c.createLinearGradient(0, 0, overlap, 0);
-      fade.addColorStop(0, "black"); fade.addColorStop(1, "transparent");
-      c.globalCompositeOperation = "destination-in";
-      c.fillStyle = fade; c.fillRect(0, 0, overlap, h);
-      c.globalCompositeOperation = "destination-over";
-    }
-    c.drawImage(art, x, y, layer.width, h, 0, 0, layer.width, h);
-    c.globalCompositeOperation = "destination-in";
-    if (!wrap) {
-      const fade = c.createLinearGradient(0, 0, w, 0);
-      fade.addColorStop(0, "transparent"); fade.addColorStop(.15, "black");
-      fade.addColorStop(.85, "black"); fade.addColorStop(1, "transparent");
-      c.fillStyle = fade; c.fillRect(0, 0, w, h);
-    }
-    if (mode === "edges" || mode === "wall") {
-      const fade = c.createLinearGradient(0, 0, 0, h);
-      if (mode === "edges") { fade.addColorStop(0, "transparent"); fade.addColorStop(.18, "black"); }
-      fade.addColorStop(mode === "wall" ? .5 : .8, "black"); fade.addColorStop(1, "transparent");
-      c.fillStyle = fade; c.fillRect(0, 0, layer.width, h);
-    }
-    samples.set(key, layer);
-    return layer;
   }
 
   function schedule() { if (!nextFrame) nextFrame = requestAnimationFrame(paint); }
-  art.addEventListener("load", schedule);
-  art.src = "Assets/illustrations/poolside.webp";
   new ResizeObserver(schedule).observe(scene);
 })();

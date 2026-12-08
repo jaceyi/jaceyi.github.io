@@ -11,7 +11,7 @@
   <link rel="manifest" href="/manifest.json">
   <link rel="apple-touch-icon" href="/static/images/home-180.png">
   <script defer src="/static/scripts/pwa.js"></script>
-  <link rel="stylesheet" href="styles.css?v=69d1f23407f0">
+  <link rel="stylesheet" href="styles.css?v=2249fce37916">
 </head>
 <body>
   <main class="app-shell">
@@ -61,9 +61,11 @@
       <header class="sheet-head"><h2 id="menu-title">游戏暂停</h2><button type="button" class="close" data-close aria-label="继续游戏">×</button></header>
       <div class="menu-list">
         <button type="button" id="leaderboard-open">本机成绩<span aria-hidden="true">›</span></button>
+        <button type="button" id="audio-music">背景音乐<span></span></button>
+        <button type="button" id="audio-effects">互动音效<span></span></button>
         <details><summary>玩法说明</summary>
-          <p>拖动选择位置，松手放下角色。相同角色碰在一起会升一阶，两条大肥鱼可以合成乖露露。角色越过水位线 3 秒，本局结束。</p>
-          <p>快速连续合成 3 次起有连击加分。每 <b class="hammer-price"></b> 本局积分可用一次重锤，点中角色才会扣分。</p>
+          <p>拖动选择位置，松手放下角色。相同角色碰在一起会升一阶，两条大肥鱼可以合成乖露露。水位线上方留有池深 3% 的缓冲区。角色连续超出缓冲区 3 秒，本局结束。</p>
+          <p>每次合成都有机会获得潮汐奖励，角色越大，概率和奖分越高。快速连续合成 3 次起有连击加分。每 <b class="hammer-price"></b> 本局积分可用一次重锤，点中角色才会扣分。</p>
           <a href="https://github.com/Koloyaaa/DaFeiYu" target="_blank" rel="noopener noreferrer">原作 © DornGames · LéoWEE</a>
         </details>
         <button type="button" id="fullscreen-toggle" hidden>进入全屏</button>
@@ -77,6 +79,11 @@
       <p>本局成绩会保存在这台设备上，新一局从 0 分开始。</p>
       <button type="button" class="primary-button" id="restart-button">确认重开</button>
       <button type="button" class="secondary-button" data-close>返回菜单</button>
+    </dialog>
+    <dialog id="whale-scene" aria-labelledby="whale-title">
+      <canvas aria-hidden="true"></canvas>
+      <h2 id="whale-title">恭喜合成大肥鱼！</h2>
+      <button type="button">跳过</button>
     </dialog>
     <dialog id="achievement-dialog" class="celebration" aria-labelledby="achievement-title">
       <p id="achievement-tier" class="tier"></p>
@@ -157,8 +164,10 @@
   <script src="Assets/processed/manifest.js"></script>
   <script src="leaderboard.js"></script>
   <script src="ui-controls.js"></script>
-  <script src="pool-scene.js"></script>
-  <script src="game.js?v=6f3cc0878fd6"></script>
+  <script src="pool-scene.js?v=e40aaf5fd84b"></script>
+  <script src="audio.js?v=18caa1f5c9ac"></script>
+  <script src="whale-scene.js?v=1c653ae68804"></script>
+  <script src="game.js?v=f0f1cd4995f0"></script>
   <script src="result-screenshot.js"></script>
 </body>
 </html>

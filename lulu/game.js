@@ -10,6 +10,7 @@
   const RIGHT = 396;
   const FLOOR = 594;
   const DANGER_LINE = 118;
+  const OVERFLOW_LIMIT = DANGER_LINE - (FLOOR - DANGER_LINE) * 0.03;
   const GAME_OVER_LINE_GRACE_SECONDS = 3;
   // Align the underside of every starter a short distance above the waterline.
   const SPAWN_BOTTOM = DANGER_LINE - 32;
@@ -18,9 +19,9 @@
   const HAMMER_COST = 10000;
   const HAMMER_COST_LABEL = HAMMER_COST.toLocaleString("zh-CN");
   const RUN_STORAGE_KEY = "lulu-active-run-v1";
-  const RUN_SAVE_VERSION = 2;
+  const RUN_SAVE_VERSION = 3;
   const COMBO_WINDOW_MS = 350;
-  const COMBO_BONUS_RATE = 0.1;
+  const COMBO_BONUS_RATE = 0.04;
   const IMAGE_LOAD_TIMEOUT_MS = 6000;
   const IMAGE_LOAD_ATTEMPTS = 3;
   const GRAVITY = 1450;
@@ -116,6 +117,10 @@
 
   let pieces = [];
   let particles = [];
+  let bonusRipples = [];
+  let emergingPieceId = null;
+  let emergingPieceOpacity = 0;
+  const whaleDialog = document.getElementById("whale-scene");
   let score = 0;
   let scoreEarned = 0;
   let scoreSpent = 0;
@@ -140,7 +145,6 @@
   let pageIsHidden = document.visibilityState === "hidden";
   let pendingDropId = null;
   let activeTouchGesture = null;
-  const queuedDrops = [];
   const boardSpace = canvas.parentElement;
   let lastFrame = 0;
   let simulationTime = 0;
@@ -157,7 +161,7 @@
   }
 
   function isSavedRunValid(saved) {
-    if (!saved || (saved.version !== 1 && saved.version !== RUN_SAVE_VERSION) || saved.roundStarted !== true) return false;
+    if (!saved || ![1, 2, RUN_SAVE_VERSION].includes(saved.version) || saved.roundStarted !== true) return false;
     if (!Number.isFinite(saved.savedAt) || saved.savedAt <= 0) return false;
     if (!Number.isSafeInteger(saved.score) || saved.score < 0
       || !Number.isSafeInteger(saved.scoreEarned) || saved.scoreEarned < 0
@@ -177,7 +181,7 @@
       || !Number.isSafeInteger(saved.comboCount) || saved.comboCount < 0 || saved.comboCount > 100000
       || !Number.isSafeInteger(saved.comboBasePoints) || saved.comboBasePoints < 0
       || !Number.isSafeInteger(saved.comboAwardedBonus) || saved.comboAwardedBonus < 0
-      || saved.comboAwardedBonus > Math.floor(saved.comboBasePoints * Math.max(0, saved.comboCount - 1) * COMBO_BONUS_RATE)
+      || saved.comboAwardedBonus > Math.floor(saved.comboBasePoints * Math.max(0, saved.comboCount - 1) * (saved.version < 3 ? 0.1 : COMBO_BONUS_RATE))
       || (saved.comboAgeMs !== null && !isNumberInRange(saved.comboAgeMs, 0, Number.MAX_SAFE_INTEGER))) return false;
     if (typeof saved.runIntegrityCompromised !== "boolean" || !Array.isArray(saved.celebratedStageIds)
       || saved.celebratedStageIds.length > stages.length
@@ -298,7 +302,6 @@
   }
 
   function restoreSavedRun(saved) {
-    queuedDrops.length = 0;
     pieces = [];
     simulationTime = saved.simulationTime;
     for (const savedPiece of saved.pieces) {
@@ -318,7 +321,7 @@
       piece.squashAngle = savedPiece.squashAngle;
       piece.sleepTimer = savedPiece.sleepTimer;
       piece.sleeping = savedPiece.sleeping;
-      piece.dangerTime = savedPiece.dangerTime;
+      piece.dangerTime = saved.version < 3 ? 0 : savedPiece.dangerTime;
       piece.bornAt = savedPiece.bornAt;
     }
 
@@ -334,9 +337,10 @@
     hammerAimY = saved.hammerAimY;
     pendingDropId = saved.pendingDropId;
     nextPieceId = saved.nextPieceId;
-    comboCount = saved.comboCount;
-    comboBasePoints = saved.comboBasePoints;
-    comboAwardedBonus = saved.comboAwardedBonus;
+    // Preserve earned points from earlier rules and start a fresh combo.
+    comboCount = saved.version < 3 ? 0 : saved.comboCount;
+    comboBasePoints = comboCount ? saved.comboBasePoints : 0;
+    comboAwardedBonus = comboCount ? saved.comboAwardedBonus : 0;
     const elapsedSinceSave = Math.max(0, Date.now() - saved.savedAt);
     const comboAge = saved.comboAgeMs === null ? Infinity : saved.comboAgeMs + elapsedSinceSave;
     comboLastMergeAt = comboAge <= COMBO_WINDOW_MS && comboCount > 0
@@ -349,6 +353,7 @@
     hammerTargeting = false;
     activeTouchGesture = null;
     particles = [];
+    bonusRipples = [];
     pendingComboToast = null;
     pendingResultComboToast = null;
     toast.hidden = true;
@@ -386,13 +391,10 @@
     celebratedStagesThisGame.add(stage.id);
 
     achievementTier.textContent = `${tierLabel(tier)}角色 · 本局首次合成`;
-    achievementTitle.textContent = level === finalLevel ? "合成乖露露！" : `合成了${level === bigFishLevel ? "大肥鱼" : stage.id}`;
+    achievementTitle.textContent = `合成了${stage.id}`;
     achievementAvatar.src = stage.src;
     achievementAvatar.alt = `${stage.id}头像`;
-    achievementCopy.textContent = level === finalLevel
-      ? "两条大肥鱼合成了乖露露！还可以继续挑战更高分。"
-      : level === bigFishLevel ? "让两条大肥鱼相遇，就能合成乖露露。"
-        : "再合成一位相同的伙伴，就能升到下一阶。";
+    achievementCopy.textContent = "再合成一位相同的伙伴，就能升到下一阶。";
     announcer.textContent = achievementTitle.textContent;
     if (!achievementDialog.open && typeof achievementDialog.showModal === "function") {
       achievementDialog.showModal();
@@ -596,32 +598,22 @@
     return piece;
   }
 
-  function setPendingDrop(id) {
-    pendingDropId = id;
-    updateTouchInstructions();
-  }
-
   function updateTouchInstructions() {
     if (!touchInstructions) return;
     touchInstructions.textContent = gameOver ? "本局结束" : hammerTargeting
-      ? "点角色砸掉，再点锤子取消" : queuedDrops.length ? `等待落下 · ${queuedDrops.length}` : "拖动选位，松手落下";
+      ? "点角色砸掉，再点锤子取消" : "拖动选位，松手落下";
   }
 
   function requestDrop() {
-    queuedDrops.push(aimX);
-    releaseNextDrop();
-    updateTouchInstructions();
-  }
-
-  function releaseNextDrop() {
-    if (!queuedDrops.length) return;
+    // Accept the release immediately or discard it; a past tap must never drop a later piece.
     if (pendingDropId !== null || simulationTime - lastDropAt < DROP_INTERVAL) return;
     const metrics = metricsFor(currentLevel);
-    const x = clamp(queuedDrops.shift(), LEFT + metrics.w / 2, RIGHT - metrics.w / 2);
+    const x = clamp(aimX, LEFT + metrics.w / 2, RIGHT - metrics.w / 2);
     const dropped = addPiece(currentLevel, x, SPAWN_BOTTOM - metrics.h / 2);
     roundStarted = true;
+    window.LuluAudio.play("drop");
     lastDropAt = simulationTime;
-    setPendingDrop(dropped.id);
+    pendingDropId = dropped.id;
     highestLevel = Math.max(highestLevel, currentLevel);
     currentLevel = nextLevel;
     nextLevel = randomStarter();
@@ -719,7 +711,8 @@
     }
     wakeSupportedPieces(target);
     pieces = pieces.filter((piece) => piece.id !== target.id);
-    if (target.id === pendingDropId) setPendingDrop(null);
+    if (target.id === pendingDropId) pendingDropId = null;
+    window.LuluAudio.play("hammer");
     scoreSpent = nextScoreSpent;
     score = scoreEarned - scoreSpent;
     hammerTargeting = false;
@@ -841,6 +834,23 @@
     pendingResultComboToast = null;
     showComboToast(combo.count, combo.totalBonus, combo.stageName);
   });
+  function playMergeCelebration(piece) {
+    emergingPieceId = piece.id;
+    emergingPieceOpacity = 0;
+    window.LuluCelebration.play(stages[piece.level].image, () => {
+      const rect = canvas.getBoundingClientRect();
+      const angle = piece.angle || 0;
+      const dx = piece.imageSize / 2 - piece.imageX;
+      const dy = piece.imageSize / 2 - piece.imageY;
+      return {
+        x: rect.left + viewLeft + (piece.x + dx * Math.cos(angle) - dy * Math.sin(angle)) * viewScale,
+        y: rect.top + viewTop + (piece.y + dx * Math.sin(angle) + dy * Math.cos(angle)) * viewScale,
+        size: piece.imageSize * viewScale,
+        angle
+      };
+    }, opacity => { emergingPieceOpacity = opacity; }, piece.level === finalLevel);
+  }
+
   hammerButton.addEventListener("click", beginHammerTargeting);
   if (window.ResizeObserver) {
     const observer = new ResizeObserver(resizeCanvas);
@@ -896,7 +906,6 @@
   });
 
   function restart() {
-    queuedDrops.length = 0;
     pendingSavedRun = null;
     clearSavedRun();
     if (recoveryDialog.open) recoveryDialog.close();
@@ -909,6 +918,7 @@
     pendingComboToast = null;
     pieces = [];
     particles = [];
+    bonusRipples = [];
     score = 0;
     scoreEarned = 0;
     scoreSpent = 0;
@@ -923,7 +933,7 @@
     gameOver = false;
     roundStarted = false;
     activeTouchGesture = null;
-    setPendingDrop(null);
+    pendingDropId = null;
     simulationTime = 0;
     lastDropAt = -Infinity;
     updateInterface();
@@ -976,10 +986,10 @@
     }
     bounds = pieceSilhouetteAabb(piece);
     // Once the previous piece clears the spawn area, the next release can use it.
-    if (piece.id === pendingDropId && bounds.top > SPAWN_BOTTOM + 2) setPendingDrop(null);
+    if (piece.id === pendingDropId && bounds.top > SPAWN_BOTTOM + 2) pendingDropId = null;
     if (bounds.bottom > FLOOR) {
       piece.y -= bounds.bottom - FLOOR;
-      if (piece.id === pendingDropId && piece.vy > 0) setPendingDrop(null);
+      if (piece.id === pendingDropId && piece.vy > 0) pendingDropId = null;
       const impactSpeed = piece.vy;
       let normalImpulsePerMass = Math.max(0, impactSpeed);
       if (impactSpeed > MIN_BOUNCE_SPEED) {
@@ -1015,7 +1025,6 @@
 
   function update(dt) {
     simulationTime += dt;
-    releaseNextDrop();
     const substep = dt / PHYSICS_SUBSTEPS;
     let merged = false;
 
@@ -1030,7 +1039,7 @@
           if (!contact) continue;
 
           if (a.level < finalLevel && a.level === b.level && a.mergeLock <= 0 && b.mergeLock <= 0 && simulationTime - a.bornAt > 0.05 && simulationTime - b.bornAt > 0.05) {
-            if (a.id === pendingDropId || b.id === pendingDropId) setPendingDrop(null);
+            if (a.id === pendingDropId || b.id === pendingDropId) pendingDropId = null;
             mergeCharacters(a, b);
             merged = true;
             break;
@@ -1039,7 +1048,7 @@
           const closingSpeed = -((b.vx - a.vx) * contact.nx + (b.vy - a.vy) * contact.ny);
           if (shouldWakeFromContact(a, closingSpeed, contact)) wakePiece(a);
           if (shouldWakeFromContact(b, closingSpeed, contact)) wakePiece(b);
-          if (isPendingDropLanding(a, b)) setPendingDrop(null);
+          if (isPendingDropLanding(a, b)) pendingDropId = null;
           resolveBounce(a, b, contact, iteration === 0);
         }
 
@@ -1049,6 +1058,7 @@
       if (merged || gameOver) break;
     }
 
+    if (isPlayPaused()) return;
     const newlySleepingPieces = [];
     for (const piece of pieces) {
       if (updateSleepState(piece, dt)) newlySleepingPieces.push(piece);
@@ -1058,16 +1068,17 @@
     for (const piece of newlySleepingPieces) {
       const partner = findNearbyMergePartner(piece);
       if (!partner) continue;
-      if (piece.id === pendingDropId || partner.id === pendingDropId) setPendingDrop(null);
+      if (piece.id === pendingDropId || partner.id === pendingDropId) pendingDropId = null;
       mergeCharacters(piece, partner);
       merged = true;
       break;
     }
 
+    if (isPlayPaused()) return;
     for (const piece of pieces) {
       const bounds = pieceSilhouetteAabb(piece);
       if (bounds.bottom > DANGER_LINE + 1) piece.enteredBoard = true;
-      if (!piece.enteredBoard || bounds.top >= DANGER_LINE) {
+      if (!piece.enteredBoard || bounds.top >= OVERFLOW_LIMIT) {
         piece.dangerTime = 0;
         continue;
       }
@@ -1081,6 +1092,7 @@
       }
     }
 
+    bonusRipples = bonusRipples.filter(ripple => simulationTime - ripple.start < 1.15);
     particles = particles.filter((particle) => {
       particle.life -= dt;
       particle.x += particle.vx * dt;
@@ -1523,21 +1535,30 @@
     const alreadyEnteredBoard = a.enteredBoard || b.enteredBoard;
     pieces = pieces.filter((piece) => piece.id !== a.id && piece.id !== b.id);
     const newLevel = a.level + 1;
-    const pointsEarned = (newLevel + 1) * 10;
+    const pointsEarned = (newLevel + 1) * 8;
+    const bonus = Math.random() < newLevel * 0.03 ? newLevel * 13 : 0;
     const combo = trackMergeCombo(pointsEarned);
-    scoreEarned += pointsEarned + combo.bonusAdded;
-    score += pointsEarned + combo.bonusAdded;
+    scoreEarned += pointsEarned + combo.bonusAdded + bonus;
+    score = scoreEarned - scoreSpent;
+    window.LuluAudio.play("merge", newLevel);
     emitMerge(x, y, newLevel);
 
     const metrics = metricsFor(newLevel);
     const angle = fitAngleToBin(metrics.w, metrics.h, mergedAngle);
     const extents = rotatedExtents(metrics.w, metrics.h, angle);
     const newX = clamp(x, LEFT + extents.x, RIGHT - extents.x);
-    addPiece(newLevel, newX, y, vx, vy, 0.18, alreadyEnteredBoard, angle, angularVelocity);
+    const piece = addPiece(newLevel, newX, y, vx, vy, 0.18, alreadyEnteredBoard, angle, angularVelocity);
+    if (bonus) {
+      bonusRipples.push({piece, start: simulationTime, bonus});
+      window.LuluAudio.play("bonus");
+    }
     highestLevel = Math.max(highestLevel, newLevel);
     updateInterface();
-    announcer.textContent = `合成：${stages[newLevel].id}`;
-    const achievementShown = showAchievement(newLevel);
+    announcer.textContent = `合成${stages[newLevel].id}${bonus ? `，潮汐奖励加 ${bonus} 分` : ""}`;
+    const achievementShown = newLevel < bigFishLevel && showAchievement(newLevel);
+    if (newLevel === bigFishLevel || newLevel === finalLevel) {
+      playMergeCelebration(piece);
+    }
     if (combo.count >= 3) {
       const comboToastState = { count: combo.count, totalBonus: combo.totalBonus, stageName: stages[newLevel].id };
       if (achievementShown && achievementDialog.open) pendingComboToast = comboToastState;
@@ -1601,7 +1622,7 @@
   function finishGame() {
     if (gameOver) return;
     gameOver = true;
-    queuedDrops.length = 0;
+    window.LuluAudio.play("end");
     clearSavedRun();
     hammerTargeting = false;
     activeTouchGesture = null;
@@ -1635,7 +1656,6 @@
     context.resetTransform();
     context.clearRect(0, 0, canvas.width, canvas.height);
     context.restore();
-    const warning = pieces.some(piece => piece.dangerTime > 0);
     context.save();
     context.lineJoin = "round";
     context.strokeStyle = "rgba(39, 107, 105, .45)";
@@ -1654,14 +1674,14 @@
     context.lineTo(RIGHT + 2, FLOOR + 3);
     context.lineTo(RIGHT + 2, DANGER_LINE);
     context.stroke();
-    context.strokeStyle = warning ? "#b74336" : "#558a80";
+    context.strokeStyle = "#558a80";
     context.lineWidth = 1.5;
     context.setLineDash([4, 5]);
     context.beginPath();
     context.moveTo(LEFT, DANGER_LINE);
     context.lineTo(RIGHT, DANGER_LINE);
     context.stroke();
-    context.fillStyle = warning ? "#8b2d29" : "#355e56";
+    context.fillStyle = "#355e56";
     context.font = "600 11px system-ui, sans-serif";
     context.textAlign = "right";
     context.fillText("水位线", RIGHT - 2, DANGER_LINE - 7);
@@ -1695,10 +1715,34 @@
     context.restore();
   }
 
-  function draw() {
-    if (!context) return;
-    drawBackground();
+  // Build each colored outline once, directly from the sprite's alpha channel.
+  const outlineCache = new WeakMap();
+  const outlineSize = 192;
+  const outlinePadding = 4;
+  function rewardOutline(image, color) {
+    let colors = outlineCache.get(image);
+    if (!colors) {
+      colors = new Map();
+      outlineCache.set(image, colors);
+    }
+    if (colors.has(color)) return colors.get(color);
+    const outline = document.createElement("canvas");
+    outline.width = outline.height = outlineSize + 2 * outlinePadding;
+    const ink = outline.getContext("2d");
+    for (let i = 0; i < 12; i++) {
+      const angle = Math.PI * i / 6;
+      ink.drawImage(image, outlinePadding + 3 * Math.cos(angle), outlinePadding + 3 * Math.sin(angle), outlineSize, outlineSize);
+    }
+    ink.globalCompositeOperation = "destination-out";
+    ink.drawImage(image, outlinePadding, outlinePadding, outlineSize, outlineSize);
+    ink.globalCompositeOperation = "source-in";
+    ink.fillStyle = color;
+    ink.fillRect(0, 0, outline.width, outline.height);
+    colors.set(color, outline);
+    return outline;
+  }
 
+  function drawDropPreview() {
     const previewMetrics = metricsFor(currentLevel);
     const aimXClamped = clamp(aimX, LEFT + previewMetrics.w / 2, RIGHT - previewMetrics.w / 2);
     const previewY = SPAWN_BOTTOM - previewMetrics.h / 2;
@@ -1713,10 +1757,19 @@
     context.stroke();
     context.restore();
     drawAvatar(aimXClamped, previewY, currentLevel, previewMetrics, pendingDropId === null ? 1 : 0.45, 0, 0);
+  }
 
+  function draw() {
+    if (!context) return;
+    drawBackground();
+
+    if (!whaleDialog.open) drawDropPreview();
     pieces.slice().sort((a, b) => a.y - b.y).forEach((piece) => {
-      drawAvatar(piece.x, piece.y, piece.level, piece, 1, piece.squash, piece.angle, piece.squashAngle);
+      const opacity = whaleDialog.open && piece.id === emergingPieceId ? emergingPieceOpacity : 1;
+      if (opacity === 0) return;
+      drawAvatar(piece.x, piece.y, piece.level, piece, opacity, piece.squash, piece.angle, piece.squashAngle);
     });
+    if (whaleDialog.open) return;
     for (const particle of particles) {
       context.save();
       context.globalAlpha = Math.min(1, particle.life / particle.maxLife);
@@ -1724,6 +1777,35 @@
       context.beginPath();
       context.arc(particle.x, particle.y, particle.size, 0, Math.PI * 2);
       context.fill();
+      context.restore();
+    }
+    for (const ripple of bonusRipples) {
+      const age = simulationTime - ripple.start;
+      const x = ripple.piece.x, y = ripple.piece.y;
+      const radius = Math.max(ripple.piece.w, ripple.piece.h) * 0.52;
+      context.save();
+      context.globalAlpha = Math.min(1,(1.15-age)*3);
+      for (const lag of [0, 0.18]) {
+        const t = age - lag;
+        if (t < 0) continue;
+        const piece = ripple.piece;
+        const outline = rewardOutline(stages[piece.level].image, lag ? "#fff4bd" : "#83eee6");
+        const scale = 1.03 + t * .78;
+        const unit = piece.imageSize / outlineSize;
+        context.save();
+        context.translate(x, y);
+        context.rotate(piece.angle);
+        context.scale(scale, scale);
+        context.drawImage(outline, -piece.imageX - outlinePadding * unit, -piece.imageY - outlinePadding * unit,
+          outline.width * unit, outline.height * unit);
+        context.restore();
+      }
+      context.font = "bold 16px system-ui, sans-serif";
+      context.textAlign = "center"; context.lineWidth = 3.5;
+      const label = `潮汐奖励 +${ripple.bonus}`;
+      const tx = clamp(x, LEFT+50, RIGHT-50), ty = y-radius-6-age*21;
+      context.strokeStyle = "#225b78"; context.strokeText(label,tx,ty);
+      context.fillStyle = "#fff6be"; context.fillText(label,tx,ty);
       context.restore();
     }
     if (hammerTargeting) {
@@ -1755,7 +1837,7 @@
   }
 
   function isPlayPaused() {
-    return pageIsHidden || gameOver || pendingSavedRun || recoveryDialog.open || achievementDialog.open
+    return whaleDialog.open || pageIsHidden || gameOver || pendingSavedRun || recoveryDialog.open || achievementDialog.open
       || menuDialog.open || scoreDialog.open || restartDialog.open;
   }
 
