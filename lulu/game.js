@@ -1,4 +1,5 @@
-(function () {
+(() => {
+function startGame(releaseSession) {
   "use strict";
 
   const manifest = window.FISH_ASSET_MANIFEST;
@@ -15,9 +16,92 @@
   // Align the underside of every starter a short distance above the waterline.
   const SPAWN_BOTTOM = DANGER_LINE - 32;
   const DROP_INTERVAL = 0.35;
-  // With the starter weights below, one DeepSeek typically earns about 10,000 base points.
-  const HAMMER_COST = 10000;
-  const HAMMER_COST_LABEL = HAMMER_COST.toLocaleString("zh-CN");
+  const inventoryKey = "lulu-items-v1";
+  const itemNames = { hammer: "重锤", revive: "复活券" };
+  const pityLimit = { hammer: 1000, revive: 2000 };
+  const pity = { hammer: 0, revive: 0 };
+  const inventory = { hammer: 0n, revive: 0n };
+
+  const snapshotKey = "lulu-game-snapshot-v1";
+  const storageDialog = document.getElementById("storage-dialog");
+  const retrySave = document.getElementById("storage-retry");
+  let failedSnapshot = null;
+  let sessionActive = true;
+
+  function readLegacy(key) {
+    const raw = localStorage.getItem(key);
+    try { return JSON.parse(raw); } catch (_) { return null; }
+  }
+
+  function readProgress() {
+    const raw = localStorage.getItem(snapshotKey);
+    const snapshot = raw === null ? null : JSON.parse(raw);
+    const stored = snapshot ?? readLegacy(inventoryKey);
+    for (const key of Object.keys(itemNames)) {
+      const progress = stored?.pity?.[key];
+      pity[key] = Number.isSafeInteger(progress) ? Math.max(0, Math.min(pityLimit[key], progress)) : 0;
+      const value = stored?.[key];
+      inventory[key] = typeof value === "string" && /^\d+$/.test(value) ? BigInt(value) : 0n;
+    }
+    const run = snapshot ? snapshot.run : readLegacy(RUN_STORAGE_KEY);
+    return isSavedRunValid(run) ? run : null;
+  }
+
+  function changeItem(key, delta) {
+    if (inventory[key] + delta < 0n) return false;
+    inventory[key] += delta;
+    return true;
+  }
+
+  function writeSnapshot(run) {
+    if (!sessionActive) return false;
+    const encoded = JSON.stringify({ hammer: String(inventory.hammer), revive: String(inventory.revive), pity, run });
+    try {
+      localStorage.setItem(snapshotKey, encoded);
+      failedSnapshot = null;
+      if (storageDialog.open) storageDialog.close();
+      return true;
+    } catch (_) {
+      failedSnapshot = encoded;
+      queueMicrotask(() => {
+        if (failedSnapshot && !storageDialog.open) storageDialog.showModal();
+      });
+      return false;
+    }
+  }
+  storageDialog.addEventListener("cancel", event => event.preventDefault());
+  retrySave.addEventListener("click", () => {
+    if (!failedSnapshot) return;
+    try {
+      localStorage.setItem(snapshotKey, failedSnapshot);
+      failedSnapshot = null;
+      storageDialog.close();
+      lastFrame = 0;
+    } catch (_) {
+      document.getElementById("storage-message").textContent = "仍无法保存。请释放本机存储空间或允许网站存储，再重试。";
+    }
+  });
+
+  function awardMergeItem(level) {
+    for (const key of Object.keys(pity)) {
+      pity[key] = Math.min(pityLimit[key], pity[key] + level);
+    }
+    let item = null;
+    if (pity.revive === pityLimit.revive) item = "revive";
+    else if (pity.hammer === pityLimit.hammer) item = "hammer";
+    else {
+      const roll = Math.random();
+      const reviveChance = level * .001;
+      const hammerChance = level * .002;
+      if (roll < reviveChance) item = "revive";
+      else if (roll < reviveChance + hammerChance) item = "hammer";
+    }
+    if (item) {
+      inventory[item] += 1n;
+      pity[item] = 0;
+    }
+    return item;
+  }
   const RUN_STORAGE_KEY = "lulu-active-run-v1";
   const RUN_SAVE_VERSION = 3;
   const COMBO_WINDOW_MS = 350;
@@ -107,8 +191,8 @@
   const menuDialog = document.getElementById("menu-dialog");
   const restartDialog = document.getElementById("restart-dialog");
   const scoreDialog = document.getElementById("leaderboard-dialog");
-  document.querySelector(".hammer-price").textContent = HAMMER_COST_LABEL;
-
+  const reviveDialog = document.getElementById("revive-dialog");
+  const inventoryNote = document.getElementById("inventory-note");
   // Reserve enough room above the waterline for the tallest droppable character.
   let viewScale = 1;
   let viewLeft = 0;
@@ -117,6 +201,7 @@
 
   let pieces = [];
   let particles = [];
+  let itemDrops = [];
   let bonusRipples = [];
   let emergingPieceId = null;
   let emergingPieceOpacity = 0;
@@ -141,7 +226,7 @@
   let aimX = W / 2;
   let gameOver = false;
   let roundStarted = false;
-  let pendingSavedRun = readSavedRun();
+  let pendingSavedRun = readProgress();
   let pageIsHidden = document.visibilityState === "hidden";
   let pendingDropId = null;
   let activeTouchGesture = null;
@@ -216,34 +301,12 @@
     return true;
   }
 
-  function readSavedRun() {
-    let stored;
-    try {
-      stored = window.localStorage.getItem(RUN_STORAGE_KEY);
-    } catch (_) {
-      return null;
-    }
-    if (stored === null) return null;
-    try {
-      const saved = JSON.parse(stored);
-      if (isSavedRunValid(saved)) return saved;
-    } catch (_) {
-      // Ignore and remove malformed local save data.
-    }
-    clearSavedRun();
-    return null;
-  }
-
   function clearSavedRun() {
-    try { window.localStorage.removeItem(RUN_STORAGE_KEY); } catch (_) { /* local saves are optional */ }
+    return writeSnapshot(null);
   }
 
   function saveRunState() {
-    if (gameOver) {
-      clearSavedRun();
-      return false;
-    }
-    if (!roundStarted) return false;
+    if (gameOver || !roundStarted) return clearSavedRun();
 
     const savedAt = Date.now();
     const comboAgeMs = Number.isFinite(comboLastMergeAt)
@@ -292,13 +355,7 @@
       comboAgeMs,
       celebratedStageIds: [...celebratedStagesThisGame],
     };
-    try {
-      window.localStorage.setItem(RUN_STORAGE_KEY, JSON.stringify(saved));
-      return true;
-    } catch (_) {
-      clearSavedRun();
-      return false;
-    }
+    return writeSnapshot(saved);
   }
 
   function restoreSavedRun(saved) {
@@ -353,6 +410,7 @@
     hammerTargeting = false;
     activeTouchGesture = null;
     particles = [];
+    itemDrops = [];
     bonusRipples = [];
     pendingComboToast = null;
     pendingResultComboToast = null;
@@ -410,13 +468,14 @@
   }
 
   function updateItemInterface() {
-    const uses = Math.floor(score / HAMMER_COST);
+    const uses = inventory.hammer;
+    inventoryNote.textContent = `重锤 ×${uses}（保底 ${pity.hammer}/${pityLimit.hammer}） · 复活券 ×${inventory.revive}（保底 ${pity.revive}/${pityLimit.revive}）`;
     hammerButton.dataset.ready = String(uses > 0);
     hammerButton.disabled = !assetsReady || gameOver;
     hammerButton.setAttribute("aria-pressed", String(hammerTargeting));
     hammerButton.setAttribute("aria-label", hammerTargeting ? "取消重锤"
-      : uses ? `使用重锤，可用 ${uses} 次` : `重锤，还差 ${(HAMMER_COST - score).toLocaleString("zh-CN")} 分`);
-    hammerButtonNote.textContent = hammerTargeting ? "取消" : uses ? `×${uses}` : "1万分";
+      : uses ? `使用重锤，可用 ${uses} 次` : "重锤，可通过合成获得");
+    hammerButtonNote.textContent = hammerTargeting ? "取消" : `×${uses}`;
   }
 
   function randomStarter() {
@@ -655,7 +714,7 @@
       hammerTargeting = false;
       updateTouchInstructions();
       updateInterface();
-      showToast("已取消重锤瞄准，没有消耗积分。");
+      showToast("已取消重锤瞄准，重锤已保留。");
       return;
     }
     if (!runIntegrityIsValid()) {
@@ -664,15 +723,15 @@
       updateInterface();
       return;
     }
-    if (score < HAMMER_COST) {
-      showToast(`再得 ${(HAMMER_COST - score).toLocaleString("zh-CN")} 分可用重锤`);
+    if (inventory.hammer === 0n) {
+      showToast("合成角色有机会获得重锤");
       return;
     }
     hammerTargeting = true;
     hammerAimY = clamp(hammerAimY, 24, FLOOR - 12);
     updateTouchInstructions();
     updateInterface();
-    announcer.textContent = `轻点目标，命中消耗 ${HAMMER_COST_LABEL} 分。`;
+    announcer.textContent = "轻点角色，命中消耗一把重锤。";
     canvas.focus({ preventScroll: true });
     draw();
   }
@@ -693,8 +752,8 @@
       cancelHammerTargeting("本局数据校验失败，道具已停用。");
       return;
     }
-    if (score < HAMMER_COST) {
-      cancelHammerTargeting("积分不足。");
+    if (inventory.hammer === 0n) {
+      cancelHammerTargeting("重锤已用完。");
       return;
     }
     const target = findHammerTarget(x, y);
@@ -703,22 +762,19 @@
       return;
     }
 
-    const nextScoreSpent = scoreSpent + HAMMER_COST;
-    if (scoreEarned - nextScoreSpent < 0) {
-      runIntegrityCompromised = true;
-      cancelHammerTargeting("本局积分流水校验失败，道具已停用。");
+    if (!changeItem("hammer", -1n)) {
+      cancelHammerTargeting("重锤已用完。");
       return;
     }
     wakeSupportedPieces(target);
     pieces = pieces.filter((piece) => piece.id !== target.id);
     if (target.id === pendingDropId) pendingDropId = null;
     window.LuluAudio.play("hammer");
-    scoreSpent = nextScoreSpent;
-    score = scoreEarned - scoreSpent;
+    saveRunState();
     hammerTargeting = false;
     updateTouchInstructions();
     updateInterface();
-    showToast(`砸掉了 ${stages[target.level].id}　−${HAMMER_COST_LABEL}`);
+    showToast(`砸掉了 ${stages[target.level].id}`);
     if (!runIntegrityIsValid()) runIntegrityCompromised = true;
     draw();
   }
@@ -858,16 +914,17 @@
     observer.observe(boardSpace);
   }
   window.addEventListener("resize", resizeCanvas);
-  window.addEventListener("pagehide", saveRunState);
-  window.addEventListener("beforeunload", saveRunState);
-  window.addEventListener("pageshow", (event) => {
-    if (!event.persisted) return;
-    const saved = readSavedRun();
-    if (!saved) return;
-    pendingSavedRun = saved;
-    restoreSavedRun(saved);
-    maybeShowRecoveryDialog();
+  window.addEventListener("beforeunload", event => {
+    if (failedSnapshot && !saveRunState()) {
+      event.preventDefault();
+      event.returnValue = "";
+    }
   });
+  window.addEventListener("pagehide", () => {
+    saveRunState();
+    sessionActive = false;
+    releaseSession();
+  }, { once: true });
   document.addEventListener("visibilitychange", () => {
     pageIsHidden = document.visibilityState === "hidden";
     activeTouchGesture = null;
@@ -883,7 +940,7 @@
     if (hammerTargeting) {
       if (event.key === "Escape") {
         event.preventDefault();
-        cancelHammerTargeting("已取消重锤瞄准，没有消耗积分。");
+        cancelHammerTargeting("已取消重锤瞄准，重锤已保留。");
       } else if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
         event.preventDefault();
         aimX = clamp(aimX + (event.key === "ArrowLeft" ? -18 : 18), LEFT, RIGHT);
@@ -918,6 +975,7 @@
     pendingComboToast = null;
     pieces = [];
     particles = [];
+    itemDrops = [];
     bonusRipples = [];
     score = 0;
     scoreEarned = 0;
@@ -1087,11 +1145,16 @@
       // drops and merge pops clear the timer once they return below the line.
       piece.dangerTime += dt;
       if (piece.dangerTime >= GAME_OVER_LINE_GRACE_SECONDS) {
-        finishGame(false);
+        if (inventory.revive > 0n) {
+          activeTouchGesture = null;
+          document.getElementById("revive-count").textContent = String(inventory.revive);
+          reviveDialog.showModal();
+        } else finishGame();
         return;
       }
     }
 
+    itemDrops = itemDrops.filter(drop => simulationTime - drop.start < 1.4);
     bonusRipples = bonusRipples.filter(ripple => simulationTime - ripple.start < 1.15);
     particles = particles.filter((particle) => {
       particle.life -= dt;
@@ -1548,6 +1611,11 @@
     const extents = rotatedExtents(metrics.w, metrics.h, angle);
     const newX = clamp(x, LEFT + extents.x, RIGHT - extents.x);
     const piece = addPiece(newLevel, newX, y, vx, vy, 0.18, alreadyEnteredBoard, angle, angularVelocity);
+    // One item roll per merge, independent of the tidal score roll.
+    const item = awardMergeItem(newLevel);
+    if (item) {
+      itemDrops.push({ x: newX, y, item, start: simulationTime });
+    }
     if (bonus) {
       bonusRipples.push({piece, start: simulationTime, bonus});
       window.LuluAudio.play("bonus");
@@ -1559,6 +1627,10 @@
     if (newLevel === bigFishLevel || newLevel === finalLevel) {
       playMergeCelebration(piece);
     }
+    if (item) {
+      announcer.textContent += `，获得${itemNames[item]}一份`;
+    }
+    saveRunState();
     if (combo.count >= 3) {
       const comboToastState = { count: combo.count, totalBonus: combo.totalBonus, stageName: stages[newLevel].id };
       if (achievementShown && achievementDialog.open) pendingComboToast = comboToastState;
@@ -1618,6 +1690,30 @@
     window.clearTimeout(toastTimer);
     toastTimer = window.setTimeout(() => { toast.hidden = true; }, 1600);
   }
+
+  document.getElementById("revive-use").addEventListener("click", () => {
+    if (!reviveDialog.open) return;
+    reviveDialog.close();
+    if (!changeItem("revive", -1n)) return finishGame();
+    const overflow = new Set(pieces.filter(piece => pieceSilhouetteAabb(piece).top < OVERFLOW_LIMIT));
+    for (const piece of overflow) {
+      wakeSupportedPieces(piece);
+      if (piece.id === pendingDropId) pendingDropId = null;
+    }
+    pieces = pieces.filter(piece => !overflow.has(piece));
+    hammerTargeting = false;
+    lastFrame = 0;
+    updateInterface();
+    updateTouchInstructions();
+    saveRunState();
+    showToast(`已复活，清除 ${overflow.size} 个越线角色`);
+    canvas.focus({ preventScroll: true });
+  });
+  document.getElementById("revive-finish").addEventListener("click", () => {
+    reviveDialog.close();
+    finishGame();
+  });
+  reviveDialog.addEventListener("cancel", event => event.preventDefault());
 
   function finishGame() {
     if (gameOver) return;
@@ -1808,6 +1904,25 @@
       context.fillStyle = "#fff6be"; context.fillText(label,tx,ty);
       context.restore();
     }
+    for (const drop of itemDrops) {
+      const t = clamp((simulationTime - drop.start) / 1.4, 0, 1);
+      const x = clamp(drop.x, LEFT + 64, RIGHT - 64);
+      const y = Math.max(34, drop.y - 18 - 58 * t);
+      context.save();
+      context.translate(x, y);
+      const pop = 1 + .14 * Math.sin(Math.PI * Math.min(1, t * 4));
+      context.scale(pop, pop);
+      context.globalAlpha = Math.min(1, (1 - t) * 5);
+      context.fillStyle = drop.item === "hammer" ? "#854826" : "#89466b";
+      context.beginPath();
+      context.roundRect(-57, -14, 114, 28, 14);
+      context.fill();
+      context.fillStyle = "#fff8df";
+      context.textAlign = "center";
+      context.font = "bold 15px system-ui";
+      context.fillText(`${drop.item === "hammer" ? "🔨" : "🎟️"} ${itemNames[drop.item]} +1`, 0, 5);
+      context.restore();
+    }
     if (hammerTargeting) {
       const canHit = Boolean(findHammerTarget(aimX, hammerAimY));
       context.save();
@@ -1837,7 +1952,7 @@
   }
 
   function isPlayPaused() {
-    return whaleDialog.open || pageIsHidden || gameOver || pendingSavedRun || recoveryDialog.open || achievementDialog.open
+    return !sessionActive || failedSnapshot !== null || reviveDialog.open || whaleDialog.open || pageIsHidden || gameOver || pendingSavedRun || recoveryDialog.open || achievementDialog.open
       || menuDialog.open || scoreDialog.open || restartDialog.open;
   }
 
@@ -1863,4 +1978,27 @@
   assetRetryButton.addEventListener("click", () => loadStageAssets(true));
   loadStageAssets();
   requestAnimationFrame(frame);
+}
+
+// Only the active game owns the shared board and inventory. Waiting pages read
+// their initial state after acquiring the lock, including on return from BFCache.
+window.addEventListener("pageshow", event => {
+  if (event.persisted) location.reload();
+});
+
+function showStartupMessage(title, message) {
+  document.getElementById("asset-loading-title").textContent = title;
+  document.getElementById("asset-loading-message").textContent = message;
+  document.getElementById("asset-loading-count").hidden = true;
+}
+
+if (navigator.locks) {
+  showStartupMessage("正在打开存档", "如果已在另一个页面游玩，请关闭那个游戏页面，这里将自动接续。");
+  navigator.locks.request("lulu-active-game", () => new Promise(resolve => {
+    document.getElementById("asset-loading-count").hidden = false;
+    startGame(resolve);
+  })).catch(() => showStartupMessage("无法读取游戏存档", "请检查浏览器的网站存储权限，然后刷新页面。"));
+} else {
+  showStartupMessage("无法安全打开存档", "请在支持 Web Locks 的浏览器中通过 HTTPS 打开游戏。");
+}
 })();

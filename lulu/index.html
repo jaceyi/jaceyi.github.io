@@ -54,7 +54,7 @@
             <path d="M19 12h18" stroke="#ffdcb0" stroke-linecap="round"/>
           </g>
         </svg>
-        <span id="hammer-button-note">1万分</span>
+        <span id="hammer-button-note">×0</span>
       </button>
     </footer>
     <dialog id="menu-dialog" aria-labelledby="menu-title">
@@ -63,9 +63,11 @@
         <button type="button" id="leaderboard-open">本机成绩<span aria-hidden="true">›</span></button>
         <button type="button" id="audio-music">背景音乐<span></span></button>
         <button type="button" id="audio-effects">互动音效<span></span></button>
+        <p id="inventory-note"></p>
         <details><summary>玩法说明</summary>
           <p>拖动选择位置，松手放下角色。相同角色碰在一起会升一阶，两条大肥鱼可以合成乖露露。水位线上方留有池深 3% 的缓冲区。角色连续超出缓冲区 3 秒，本局结束。</p>
-          <p>每次合成都有机会获得潮汐奖励，角色越大，概率和奖分越高。快速连续合成 3 次起有连击加分。每 <b class="hammer-price"></b> 本局积分可用一次重锤，点中角色才会扣分。</p>
+          <p>每次合成都有机会获得潮汐奖励，角色越大，概率和奖分越高。快速连续合成 3 次起有连击加分。合成还有机会获得重锤或更稀有的复活券，均可在本机跨局累积。重锤命中才消耗；越线失败时可用一张券清除全部超出缓冲区的角色，保留分数继续游玩。</p>
+          <p>每次合成按新角色的阶数积累保底点：Mistral 加 1 点，大肥鱼加 10 点。获得哪个道具，就重置它的进度。进度跨局保留；两项同时满时先发复活券，下次合成发重锤。</p>
           <a href="https://github.com/Koloyaaa/DaFeiYu" target="_blank" rel="noopener noreferrer">原作 © DornGames · LéoWEE</a>
         </details>
         <button type="button" id="fullscreen-toggle" hidden>进入全屏</button>
@@ -90,6 +92,18 @@
       <img id="achievement-avatar" width="128" height="128" alt="">
       <h2 id="achievement-title"></h2><p id="achievement-copy"></p>
       <button type="button" id="achievement-continue" class="primary-button">继续游戏</button>
+    </dialog>
+    <dialog id="storage-dialog" aria-labelledby="storage-title">
+      <h2 id="storage-title">游戏已暂停，进度尚未保存</h2>
+      <p id="storage-message">棋盘、道具和保底进度仍在当前页面。请保持页面打开，检查可用空间后重试。</p>
+      <button class="primary-button" type="button" id="storage-retry">重试保存</button>
+    </dialog>
+    <dialog id="revive-dialog" aria-labelledby="revive-title">
+      <h2 id="revive-title">角色越线了</h2>
+      <p>用一张复活券清除所有超出缓冲区的角色，保留本局积分继续玩。</p>
+      <p>持有复活券 ×<span id="revive-count"></span></p>
+      <button type="button" class="primary-button" id="revive-use">使用一张，继续游戏</button>
+      <button type="button" class="secondary-button" id="revive-finish">结束本局</button>
     </dialog>
     <dialog id="game-over-dialog" class="celebration" aria-labelledby="result-title">
       <img id="result-avatar" width="82" height="82" alt="">
@@ -167,7 +181,7 @@
   <script src="pool-scene.js?v=e40aaf5fd84b"></script>
   <script src="audio.js?v=18caa1f5c9ac"></script>
   <script src="whale-scene.js?v=1c653ae68804"></script>
-  <script src="game.js?v=f0f1cd4995f0"></script>
+  <script src="game.js?v=498a6f8dd121"></script>
   <script src="result-screenshot.js"></script>
 </body>
 </html>
