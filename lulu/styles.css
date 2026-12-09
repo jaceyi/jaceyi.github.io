@@ -219,3 +219,36 @@ dialog p { margin-block: 8px; color: var(--muted); font-size: 14px; }
   color: #fff5fa;
   text-shadow: 0 2px 2px #ae426f, 0 3px 10px #91375f;
 }
+
+.item-dock { display: flex; gap: 8px; align-items: center; }
+.revive-tool { background: #ffe3eb; border-color: #ac7286; box-shadow: inset 0 3px #fff4f7, inset 0 -4px #efb4c5, 0 3px #866774; }
+.revive-tool span { background: #89576d; }
+@media (orientation: landscape) {
+  .item-dock { grid-area: 3 / 3; justify-self: center; align-self: end; z-index: 2; gap: 4px; }
+  .item-dock button { width: clamp(44px, 8vw, 60px); }
+}
+#item-scene {
+  --shine: 0; --aura: #ffdc7d; position: fixed; inset: 0; margin: 0; padding: 0;
+  width: 100%; height: 100%; max-width: none; max-height: none; overflow: hidden;
+  background: transparent; color: #fff9dc; border: 0; box-shadow: none; border-radius: 0; animation: none;
+}
+#item-scene[data-item="revive"] { --aura: #ffb8d0; }
+#item-scene::backdrop { background: transparent; }
+.item-glow { position: absolute; inset: 0; opacity: var(--shine); background: radial-gradient(ellipse at 50% 46%, #244b4b99, #153f48df 69%); }
+.item-glow::before {
+  content: ""; position: absolute; inset: 0;
+  background: repeating-conic-gradient(from 8deg at 50% 46%, transparent 0deg 20deg, #fff3c916 23deg, transparent 28deg);
+  mask-image: radial-gradient(circle at 50% 46%, black, transparent 74%);
+}
+.item-flight { position: absolute; top: 0; left: 0; width: clamp(100px, 28vmin, 160px); aspect-ratio: 1;
+  display: grid; place-items: center; border-radius: 50%; background: radial-gradient(circle, #fff7db 1%, var(--aura) 52%, transparent 72%);
+  filter: drop-shadow(0 0 16px var(--aura)); }
+.item-flight svg { width: 74%; height: 74%; }
+.item-caption { position: absolute; top: calc(46% + clamp(55px, 15vmin, 90px)); width: 100%; text-align: center; padding: 0 12px; }
+.item-caption h2 { color: var(--aura); font-size: clamp(23px, 5vmin, 35px); text-shadow: 0 2px 5px #203f41; }
+.item-caption p { color: #fffbed; font-size: 15px; }
+
+@media (orientation: landscape) {
+  .lulu-hint.speaking { flex-direction: column; padding-inline: 4px; }
+  .lulu-hint.speaking img { display: block; width: 36px; height: 36px; }
+}

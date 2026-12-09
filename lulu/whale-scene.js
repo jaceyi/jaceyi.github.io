@@ -170,6 +170,8 @@
   }
 
   const wavePeakTime = .86;
+  // Extend only the exit timeline so particles and eyelids keep their original pace.
+  const extraHold = 1.65;
   function paintWhale({w, h, short, t, fade, land, reduced, avatar, revealPiece}) {
     // One translucent surge washes upward, then settles into the surface of the sea.
     const rise = ease(0, wavePeakTime, t), settle = ease(wavePeakTime + .08, 1.60, t);
@@ -183,7 +185,7 @@
 
     const leap = ease(1.29, 1.99, t);
     if (leap > 0) {
-      const home = reduced ? 0 : ease(3.05, 3.80, t);
+      const home = reduced ? 0 : ease(3.05, 3.80, t - extraHold);
       const size = lerp(Math.min(short * .65, h * .45, 385), land.size, home);
       const heroX = w * .5;
       const x = lerp(heroX, land.x, home);
@@ -195,7 +197,7 @@
       }
       ctx.translate(x, yCenter);
       ctx.rotate(land.angle * home);
-      const handoff = reduced ? 1 - fade : ease(3.34, 3.80, t);
+      const handoff = reduced ? 1 - fade : ease(3.34, 3.80, t - extraHold);
       ctx.globalAlpha = 1 - handoff;
       revealPiece(handoff);
       const closed = ease(2.04, 2.14, t) * (1 - ease(2.22, 2.37, t));
@@ -206,7 +208,7 @@
 
     // Glass droplets sit in front of the retreating water until they drain away.
     if (!reduced) drawLensDrops(w, h, t - wavePeakTime);
-    caption.style.opacity = String(ease(1.68, 1.99, t) * (1 - ease(2.85, 3.34, t)) * fade);
+    caption.style.opacity = String(ease(1.68, 1.99, t) * (1 - ease(2.85, 3.34, t - extraHold)) * fade);
   }
 
   const heart = new Path2D("M0 .88 C-.28 .57 -1 .16 -1 -.36 C-1 -.99 -.28 -1.14 0 -.56 C.30 -1.13 1 -.99 1 -.36 C1 .14 .29 .61 0 .88Z");
@@ -214,8 +216,8 @@
 
   function paintLulu({w, h, short, t, fade, land, reduced, avatar, revealPiece}) {
     const enter = reduced ? 1 : ease(.06, .93, t);
-    const home = reduced ? 0 : ease(2.98, 3.80, t);
-    const handoff = reduced ? 1 - fade : ease(3.36, 3.80, t);
+    const home = reduced ? 0 : ease(2.98, 3.80, t - extraHold);
+    const handoff = reduced ? 1 - fade : ease(3.36, 3.80, t - extraHold);
     const hero = Math.min(short * .64, h * .44, 370);
     const x = lerp(land.x, w * .5, enter * (1 - home));
     const cy = h * .40;
@@ -290,7 +292,7 @@
   function play(avatar, getLanding, revealPiece, isLulu) {
     if (dialog.open) return;
     const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const duration = reduced ? 1.35 : 3.85;
+    const duration = (reduced ? 1.35 : 3.85) + extraHold;
     dialog.dataset.character = isLulu ? "lulu" : "whale";
     caption.textContent = isLulu ? "恭喜合成乖露露！" : "恭喜合成大肥鱼！";
     const paintScene = isLulu ? paintLulu : paintWhale;
@@ -314,8 +316,8 @@
         canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
       }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
-      const t = reduced ? (isLulu ? 1.38 + time : 1.99 + time * .83) : time;
-      const fade = reduced ? 1 - ease(1.06, 1.35, time) : 1 - ease(2.94, 3.70, t);
+      const t = reduced ? (isLulu ? 1.38 + time : 1.99 + Math.min(time, 1) * .83) : time;
+      const fade = reduced ? 1 - ease(1.06, 1.35, time - extraHold) : 1 - ease(2.94, 3.70, t - extraHold);
       const land = getLanding();
       paintScene({w, h, short, t, fade, land, reduced, avatar, revealPiece});
       raf = requestAnimationFrame(paint);
@@ -324,6 +326,7 @@
   }
   dialog.querySelector("button").addEventListener("click", () => dialog.close());
   dialog.addEventListener("close", () => {
+    if (dialog.open) return;
     cancelAnimationFrame(raf);
     document.getElementById("game").focus({preventScroll: true});
   });

@@ -96,11 +96,13 @@ function startGame(releaseSession) {
       if (roll < reviveChance) item = "revive";
       else if (roll < reviveChance + hammerChance) item = "hammer";
     }
-    if (item) {
-      inventory[item] += 1n;
-      pity[item] = 0;
-    }
     return item;
+  }
+
+  function grantItem(item, x, y) {
+    inventory[item] += 1n;
+    pity[item] = 0;
+    itemDrops.push({ x, y, item });
   }
   const RUN_STORAGE_KEY = "lulu-active-run-v1";
   const RUN_SAVE_VERSION = 3;
@@ -191,7 +193,16 @@ function startGame(releaseSession) {
   const menuDialog = document.getElementById("menu-dialog");
   const restartDialog = document.getElementById("restart-dialog");
   const scoreDialog = document.getElementById("leaderboard-dialog");
-  const reviveDialog = document.getElementById("revive-dialog");
+  const reviveButton = document.getElementById("revive-button");
+  const itemScene = document.getElementById("item-scene");
+  const reviveDescription = "自动清除越线角色，留住本局积分。";
+  let speechTimer = 0;
+  reviveButton.addEventListener("click", () => {
+    clearTimeout(speechTimer);
+    touchInstructions.textContent = "快要越线出局时，我会自动用一张复活券帮你清场哦！";
+    touchInstructions.parentElement.classList.add("speaking");
+    speechTimer = setTimeout(updateTouchInstructions, 4200);
+  });
   const inventoryNote = document.getElementById("inventory-note");
   // Reserve enough room above the waterline for the tallest droppable character.
   let viewScale = 1;
@@ -468,6 +479,8 @@ function startGame(releaseSession) {
   }
 
   function updateItemInterface() {
+    document.getElementById("revive-button-note").textContent = `×${inventory.revive}`;
+    reviveButton.setAttribute("aria-label", `复活券，持有 ${inventory.revive} 张，越线失败时自动使用`);
     const uses = inventory.hammer;
     inventoryNote.textContent = `重锤 ×${uses}（保底 ${pity.hammer}/${pityLimit.hammer}） · 复活券 ×${inventory.revive}（保底 ${pity.revive}/${pityLimit.revive}）`;
     hammerButton.dataset.ready = String(uses > 0);
@@ -658,7 +671,8 @@ function startGame(releaseSession) {
   }
 
   function updateTouchInstructions() {
-    if (!touchInstructions) return;
+    clearTimeout(speechTimer);
+    touchInstructions.parentElement.classList.remove("speaking");
     touchInstructions.textContent = gameOver ? "本局结束" : hammerTargeting
       ? "点角色砸掉，再点锤子取消" : "拖动选位，松手落下";
   }
@@ -1145,16 +1159,12 @@ function startGame(releaseSession) {
       // drops and merge pops clear the timer once they return below the line.
       piece.dangerTime += dt;
       if (piece.dangerTime >= GAME_OVER_LINE_GRACE_SECONDS) {
-        if (inventory.revive > 0n) {
-          activeTouchGesture = null;
-          document.getElementById("revive-count").textContent = String(inventory.revive);
-          reviveDialog.showModal();
-        } else finishGame();
+        if (changeItem("revive", -1n)) reviveAfterOverflow();
+        else finishGame();
         return;
       }
     }
 
-    itemDrops = itemDrops.filter(drop => simulationTime - drop.start < 1.4);
     bonusRipples = bonusRipples.filter(ripple => simulationTime - ripple.start < 1.15);
     particles = particles.filter((particle) => {
       particle.life -= dt;
@@ -1614,7 +1624,7 @@ function startGame(releaseSession) {
     // One item roll per merge, independent of the tidal score roll.
     const item = awardMergeItem(newLevel);
     if (item) {
-      itemDrops.push({ x: newX, y, item, start: simulationTime });
+      grantItem(item, newX, y);
     }
     if (bonus) {
       bonusRipples.push({piece, start: simulationTime, bonus});
@@ -1691,10 +1701,8 @@ function startGame(releaseSession) {
     toastTimer = window.setTimeout(() => { toast.hidden = true; }, 1600);
   }
 
-  document.getElementById("revive-use").addEventListener("click", () => {
-    if (!reviveDialog.open) return;
-    reviveDialog.close();
-    if (!changeItem("revive", -1n)) return finishGame();
+  function reviveAfterOverflow() {
+    activeTouchGesture = null;
     const overflow = new Set(pieces.filter(piece => pieceSilhouetteAabb(piece).top < OVERFLOW_LIMIT));
     for (const piece of overflow) {
       wakeSupportedPieces(piece);
@@ -1706,14 +1714,9 @@ function startGame(releaseSession) {
     updateInterface();
     updateTouchInstructions();
     saveRunState();
-    showToast(`已复活，清除 ${overflow.size} 个越线角色`);
+    showToast(`复活券已自动使用，清除 ${overflow.size} 个越线角色`);
     canvas.focus({ preventScroll: true });
-  });
-  document.getElementById("revive-finish").addEventListener("click", () => {
-    reviveDialog.close();
-    finishGame();
-  });
-  reviveDialog.addEventListener("cancel", event => event.preventDefault());
+  }
 
   function finishGame() {
     if (gameOver) return;
@@ -1904,25 +1907,6 @@ function startGame(releaseSession) {
       context.fillStyle = "#fff6be"; context.fillText(label,tx,ty);
       context.restore();
     }
-    for (const drop of itemDrops) {
-      const t = clamp((simulationTime - drop.start) / 1.4, 0, 1);
-      const x = clamp(drop.x, LEFT + 64, RIGHT - 64);
-      const y = Math.max(34, drop.y - 18 - 58 * t);
-      context.save();
-      context.translate(x, y);
-      const pop = 1 + .14 * Math.sin(Math.PI * Math.min(1, t * 4));
-      context.scale(pop, pop);
-      context.globalAlpha = Math.min(1, (1 - t) * 5);
-      context.fillStyle = drop.item === "hammer" ? "#854826" : "#89466b";
-      context.beginPath();
-      context.roundRect(-57, -14, 114, 28, 14);
-      context.fill();
-      context.fillStyle = "#fff8df";
-      context.textAlign = "center";
-      context.font = "bold 15px system-ui";
-      context.fillText(`${drop.item === "hammer" ? "🔨" : "🎟️"} ${itemNames[drop.item]} +1`, 0, 5);
-      context.restore();
-    }
     if (hammerTargeting) {
       const canHit = Boolean(findHammerTarget(aimX, hammerAimY));
       context.save();
@@ -1951,8 +1935,53 @@ function startGame(releaseSession) {
     return Math.max(minimum, Math.min(maximum, value));
   }
 
+  function playItemScene(drop) {
+    const target = drop.item === "hammer" ? hammerButton : reviveButton;
+    const token = itemScene.querySelector(".item-flight");
+    const caption = itemScene.querySelector(".item-caption");
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    token.replaceChildren(target.querySelector("svg").cloneNode(true));
+    itemScene.dataset.item = drop.item;
+    document.getElementById("item-headline").textContent = `获得珍稀道具 · ${itemNames[drop.item]}`;
+    document.getElementById("item-description").textContent = drop.item === "hammer"
+      ? "点亮重锤，选中一个角色即可砸除。" : reviveDescription;
+    itemScene.showModal();
+    window.LuluAudio.play("reveal");
+    const enterMs = reduced ? 160 : 620;
+    const holdMs = 2400;
+    const exitMs = reduced ? 220 : 650;
+    const duration = enterMs + holdMs + exitMs;
+    let elapsed = 0;
+    let previous = performance.now();
+    function paint(now) {
+      if (!itemScene.open) return;
+      if (!document.hidden) elapsed += Math.min(64, now - previous);
+      previous = now;
+      const t = Math.min(elapsed / duration, 1);
+      const width = itemScene.clientWidth, height = itemScene.clientHeight;
+      const cx = width / 2, cy = height * .46;
+      const board = canvas.getBoundingClientRect(), slot = target.getBoundingClientRect();
+      const ease = u => u * u * (3 - 2 * u);
+      const enter = ease(clamp(elapsed / enterMs, 0, 1));
+      const exit = ease(clamp((elapsed - enterMs - holdMs) / exitMs, 0, 1));
+      const fromX = board.left + viewLeft + drop.x * viewScale;
+      const fromY = board.top + viewTop + drop.y * viewScale;
+      const arc = reduced ? 0 : Math.sin(Math.PI * enter) * Math.min(52, height * .08);
+      const x = reduced ? cx : cx + (fromX - cx) * (1 - enter) + (slot.left + slot.width / 2 - cx) * exit;
+      const y = reduced ? cy : cy + (fromY - cy) * (1 - enter) + (slot.top + slot.height / 2 - cy) * exit - arc;
+      const size = reduced ? 1 : .22 + .78 * enter - .7 * exit;
+      token.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%) scale(${size})`;
+      itemScene.style.setProperty("--shine", enter * (1 - exit));
+      caption.style.opacity = ease(clamp((enter - .45) / .55, 0, 1)) * (1 - exit);
+      if (t < 1) return requestAnimationFrame(paint);
+      itemScene.close();
+      if (!reduced) target.animate([{scale:"1.14"}, {scale:"1"}], {duration:240});
+    }
+    paint(previous);
+  }
+
   function isPlayPaused() {
-    return !sessionActive || failedSnapshot !== null || reviveDialog.open || whaleDialog.open || pageIsHidden || gameOver || pendingSavedRun || recoveryDialog.open || achievementDialog.open
+    return !sessionActive || failedSnapshot !== null || itemScene.open || whaleDialog.open || pageIsHidden || gameOver || pendingSavedRun || recoveryDialog.open || achievementDialog.open
       || menuDialog.open || scoreDialog.open || restartDialog.open;
   }
 
@@ -1965,6 +1994,7 @@ function startGame(releaseSession) {
     const dt = lastFrame ? Math.min((timestamp - lastFrame) / 1000, 0.032) : 0;
     lastFrame = timestamp;
     if (isPlayPaused()) activeTouchGesture = null;
+    else if (itemDrops.length) playItemScene(itemDrops.shift());
     else if (dt > 0) update(dt);
     draw();
     requestAnimationFrame(frame);
