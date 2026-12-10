@@ -252,3 +252,18 @@ dialog p { margin-block: 8px; color: var(--muted); font-size: 14px; }
   .lulu-hint.speaking { flex-direction: column; padding-inline: 4px; }
   .lulu-hint.speaking img { display: block; width: 36px; height: 36px; }
 }
+
+#devour-action {
+  background: radial-gradient(circle at 38% 32%, #473363, #17132e 75%);
+  border-color: #9889ce;
+  box-shadow: inset 0 2px #d3c7ff80, 0 3px #574871;
+}
+#devour-action span { background: #51406a; }
+.whirlpool-icon { display: block; width: 42px; height: 42px; margin-bottom: 5px; }
+#devour-estimate { font-weight: 750; color: #654276; }
+@media (orientation: landscape) {
+  #devour-restart { grid-area: 3 / 3; }
+  .item-dock:has(#devour-action:not([hidden])) { flex-wrap: wrap; justify-content: center; max-width: var(--rail); }
+  .lulu-hint img { display: block; width: 36px; height: 36px; }
+  .lulu-hint { flex-direction: column; }
+}

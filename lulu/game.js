@@ -195,21 +195,29 @@ function startGame(releaseSession) {
   const scoreDialog = document.getElementById("leaderboard-dialog");
   const reviveButton = document.getElementById("revive-button");
   const itemScene = document.getElementById("item-scene");
+  const resultRevive = document.getElementById("result-revive");
+  const resultDecline = document.getElementById("result-decline");
+  const resultRestart = document.getElementById("dialog-restart");
   const reviveDescription = "自动清除越线角色，留住本局积分。";
   let speechTimer = 0;
   reviveButton.addEventListener("click", () => {
     clearTimeout(speechTimer);
-    touchInstructions.textContent = "快要越线出局时，我会自动用一张复活券帮你清场哦！";
+    touchInstructions.textContent = "越线出局后，你可以用一张复活券清场，带着本局积分继续玩哦！";
     touchInstructions.parentElement.classList.add("speaking");
     speechTimer = setTimeout(updateTouchInstructions, 4200);
   });
-  const inventoryNote = document.getElementById("inventory-note");
   // Reserve enough room above the waterline for the tallest droppable character.
   let viewScale = 1;
   let viewLeft = 0;
   let viewTop = 0;
   const spawnAreaTop = SPAWN_BOTTOM - Math.max(...STARTER_WEIGHTS.map((_, level) => metricsFor(level).h)) - 6;
 
+  const devourDialog = document.getElementById("devour-dialog");
+  const devourAction = document.getElementById("devour-action");
+  const devourRestart = document.getElementById("devour-restart");
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+  let finale = null;
+  let devourFlight = null;
   let pieces = [];
   let particles = [];
   let itemDrops = [];
@@ -284,11 +292,16 @@ function startGame(releaseSession) {
       || saved.celebratedStageIds.some((id, index, ids) => !stages.some((stage) => stage.id === id) || ids.indexOf(id) !== index)) return false;
     if (!Array.isArray(saved.pieces) || saved.pieces.length > 500) return false;
 
+    if (saved.finale != null && (!Number.isSafeInteger(saved.finale.count) || saved.finale.count < 0
+      || !Number.isSafeInteger(saved.finale.bonus) || saved.finale.bonus < 0
+      || saved.finale.bonus > saved.scoreEarned || saved.highestLevel !== finalLevel
+      || saved.pieces.length > 1 || (saved.pieces.length && saved.pieces[0]?.radiant !== true) || saved.awaitingRevive)) return false;
     const pieceIds = new Set();
     let highestPieceLevel = Math.max(saved.currentLevel, saved.nextLevel);
     for (const piece of saved.pieces) {
       if (!piece || !Number.isSafeInteger(piece.id) || piece.id < 1 || pieceIds.has(piece.id)
         || !Number.isSafeInteger(piece.level) || piece.level < 0 || piece.level >= stages.length
+        || (piece.radiant === true && piece.level !== finalLevel)
         || !isNumberInRange(piece.x, LEFT - 300, RIGHT + 300)
         || !isNumberInRange(piece.y, -300, FLOOR + 700)
         || !isNumberInRange(piece.vx, -10000, 10000)
@@ -317,19 +330,22 @@ function startGame(releaseSession) {
   }
 
   function saveRunState() {
-    if (gameOver || !roundStarted) return clearSavedRun();
+    if ((gameOver && scoreSubmissionStarted) || !roundStarted) return clearSavedRun();
 
     const savedAt = Date.now();
     const comboAgeMs = Number.isFinite(comboLastMergeAt)
       ? Math.max(0, simulationTime * 1000 - comboLastMergeAt)
       : null;
     const saved = {
+      finale,
+      awaitingRevive: gameOver || pendingSavedRun?.awaitingRevive === true,
       version: RUN_SAVE_VERSION,
       savedAt,
       roundStarted,
       pieces: pieces.map((piece) => ({
         id: piece.id,
         level: piece.level,
+        radiant: piece.radiant || undefined,
         x: piece.x,
         y: piece.y,
         vx: piece.vx,
@@ -371,6 +387,7 @@ function startGame(releaseSession) {
 
   function restoreSavedRun(saved) {
     pieces = [];
+    finale = saved.finale ?? null;
     simulationTime = saved.simulationTime;
     for (const savedPiece of saved.pieces) {
       const piece = addPiece(
@@ -384,6 +401,7 @@ function startGame(releaseSession) {
         savedPiece.angle,
         savedPiece.angularVelocity,
       );
+      if (savedPiece.radiant) sizeRadiant(piece, finale?.bonus);
       piece.id = savedPiece.id;
       piece.squash = savedPiece.squash;
       piece.squashAngle = savedPiece.squashAngle;
@@ -405,6 +423,11 @@ function startGame(releaseSession) {
     hammerAimY = saved.hammerAimY;
     pendingDropId = saved.pendingDropId;
     nextPieceId = saved.nextPieceId;
+    if (finale && !pieces.length) {
+      const legacy = addPiece(finalLevel, W / 2, FLOOR, 0, 0, 0, true);
+      sizeRadiant(legacy, finale.bonus);
+      clampPieceToBin(legacy);
+    }
     // Preserve earned points from earlier rules and start a fresh combo.
     comboCount = saved.version < 3 ? 0 : saved.comboCount;
     comboBasePoints = comboCount ? saved.comboBasePoints : 0;
@@ -432,6 +455,15 @@ function startGame(releaseSession) {
 
   function maybeShowRecoveryDialog() {
     if (!pendingSavedRun || !assetsReady || recoveryDialog.open) return;
+    if (finale) {
+      pendingSavedRun = null;
+      return;
+    }
+    if (pendingSavedRun.awaitingRevive === true) {
+      pendingSavedRun = null;
+      finishGame();
+      return;
+    }
     const topStage = stages[highestLevel].id;
     const pieceLabel = pieces.length === 1 ? "1 只角色" : `${pieces.length} 只角色`;
     recoverySummary.textContent = `本局积分 ${score.toLocaleString("zh-CN")} · 最高阶段 ${topStage} · 棋盘上 ${pieceLabel}`;
@@ -480,11 +512,11 @@ function startGame(releaseSession) {
 
   function updateItemInterface() {
     document.getElementById("revive-button-note").textContent = `×${inventory.revive}`;
-    reviveButton.setAttribute("aria-label", `复活券，持有 ${inventory.revive} 张，越线失败时自动使用`);
+    reviveButton.setAttribute("aria-label", `复活券，持有 ${inventory.revive} 张，越线失败时可选择使用`);
     const uses = inventory.hammer;
-    inventoryNote.textContent = `重锤 ×${uses}（保底 ${pity.hammer}/${pityLimit.hammer}） · 复活券 ×${inventory.revive}（保底 ${pity.revive}/${pityLimit.revive}）`;
     hammerButton.dataset.ready = String(uses > 0);
-    hammerButton.disabled = !assetsReady || gameOver;
+    reviveButton.disabled = Boolean(finale);
+    hammerButton.disabled = !assetsReady || gameOver || Boolean(finale);
     hammerButton.setAttribute("aria-pressed", String(hammerTargeting));
     hammerButton.setAttribute("aria-label", hammerTargeting ? "取消重锤"
       : uses ? `使用重锤，可用 ${uses} 次` : "重锤，可通过合成获得");
@@ -635,6 +667,11 @@ function startGame(releaseSession) {
 
   function updateInterface() {
     scoreNode.textContent = score.toLocaleString("zh-CN");
+    const ready = radiantLulu();
+    devourAction.hidden = !ready || Boolean(finale);
+    devourRestart.hidden = !finale;
+    nextImage.closest(".next-piece").hidden = Boolean(finale);
+    reviveButton.closest(".item-dock").hidden = Boolean(finale);
     const upcoming = stages[nextLevel];
     nextImage.src = upcoming.src;
     nextName.textContent = upcoming.id;
@@ -673,13 +710,13 @@ function startGame(releaseSession) {
   function updateTouchInstructions() {
     clearTimeout(speechTimer);
     touchInstructions.parentElement.classList.remove("speaking");
-    touchInstructions.textContent = gameOver ? "本局结束" : hammerTargeting
+    touchInstructions.textContent = finale ? `炫彩乖露露 · 吞噬 ${finale.count} 个角色，+${finale.bonus} 分` : gameOver ? "本局结束" : hammerTargeting
       ? "点角色砸掉，再点锤子取消" : "拖动选位，松手落下";
   }
 
   function requestDrop() {
     // Accept the release immediately or discard it; a past tap must never drop a later piece.
-    if (pendingDropId !== null || simulationTime - lastDropAt < DROP_INTERVAL) return;
+    if (finale || pendingDropId !== null || simulationTime - lastDropAt < DROP_INTERVAL) return;
     const metrics = metricsFor(currentLevel);
     const x = clamp(aimX, LEFT + metrics.w / 2, RIGHT - metrics.w / 2);
     const dropped = addPiece(currentLevel, x, SPAWN_BOTTOM - metrics.h / 2);
@@ -723,7 +760,7 @@ function startGame(releaseSession) {
   }
 
   function beginHammerTargeting() {
-    if (!assetsReady || gameOver) return;
+    if (!assetsReady || gameOver || finale) return;
     if (hammerTargeting) {
       hammerTargeting = false;
       updateTouchInstructions();
@@ -857,7 +894,19 @@ function startGame(releaseSession) {
     restartWithScore();
     canvas.focus({ preventScroll: true });
   });
-  document.getElementById("dialog-restart").addEventListener("click", () => {
+  dialog.addEventListener("cancel", event => event.preventDefault());
+  resultRevive.addEventListener("click", () => {
+    if (!gameOver || scoreSubmissionStarted || !changeItem("revive", -1n)) return;
+    gameOver = false;
+    dialog.close();
+    reviveAfterOverflow();
+  });
+  resultDecline.addEventListener("click", () => {
+    if (!gameOver || scoreSubmissionStarted) return;
+    finalizeResult();
+    resultRestart.focus();
+  });
+  resultRestart.addEventListener("click", () => {
     if (gameOver) submitFinalScore();
     restart();
     canvas.focus({ preventScroll: true });
@@ -977,6 +1026,7 @@ function startGame(releaseSession) {
   });
 
   function restart() {
+    finale = devourFlight = null;
     pendingSavedRun = null;
     clearSavedRun();
     if (recoveryDialog.open) recoveryDialog.close();
@@ -1110,7 +1160,7 @@ function startGame(releaseSession) {
           const contact = polygonPenetration(pieceGeometry(a).vertices, pieceGeometry(b).vertices, a.id, b.id);
           if (!contact) continue;
 
-          if (a.level < finalLevel && a.level === b.level && a.mergeLock <= 0 && b.mergeLock <= 0 && simulationTime - a.bornAt > 0.05 && simulationTime - b.bornAt > 0.05) {
+          if (!a.radiant && !b.radiant && a.level === b.level && a.mergeLock <= 0 && b.mergeLock <= 0 && simulationTime - a.bornAt > 0.05 && simulationTime - b.bornAt > 0.05) {
             if (a.id === pendingDropId || b.id === pendingDropId) pendingDropId = null;
             mergeCharacters(a, b);
             merged = true;
@@ -1159,7 +1209,7 @@ function startGame(releaseSession) {
       // drops and merge pops clear the timer once they return below the line.
       piece.dangerTime += dt;
       if (piece.dangerTime >= GAME_OVER_LINE_GRACE_SECONDS) {
-        if (changeItem("revive", -1n)) reviveAfterOverflow();
+        if (radiantLulu()) devourBoard();
         else finishGame();
         return;
       }
@@ -1560,6 +1610,18 @@ function startGame(releaseSession) {
     if (bounds.bottom > FLOOR) piece.y -= bounds.bottom - FLOOR;
   }
 
+  function confineSurvivor(piece) {
+    // Keep the luminous outline inside the rails as well as the collision shape.
+    const halfWidth = rotatedExtents(piece.w, piece.h, piece.angle).x + piece.imageSize * .018;
+    if (halfWidth > (RIGHT - LEFT) / 2) {
+      piece.angle = 0;
+      piece.angularVelocity = 0;
+    }
+    const inset = rotatedExtents(piece.w, piece.h, piece.angle).x + piece.imageSize * .018;
+    piece.x = clamp(piece.x, LEFT + inset, RIGHT - inset);
+    clampPieceToBin(piece);
+  }
+
   function rotatedExtents(width, height, angle, scale = 1) {
     const cosine = Math.abs(Math.cos(angle));
     const sine = Math.abs(Math.sin(angle));
@@ -1607,6 +1669,17 @@ function startGame(releaseSession) {
     const angularVelocity = ((a.angularVelocity * weightA + b.angularVelocity * weightB) / (weightA + weightB)) * 0.35;
     const alreadyEnteredBoard = a.enteredBoard || b.enteredBoard;
     pieces = pieces.filter((piece) => piece.id !== a.id && piece.id !== b.id);
+    if (a.level === finalLevel) {
+      const piece = addPiece(finalLevel, x, y, vx, vy, .25, alreadyEnteredBoard);
+      sizeRadiant(piece);
+      clampPieceToBin(piece);
+      emitMerge(piece.x, piece.y, finalLevel, "炫彩乖露露");
+      window.LuluAudio.play("merge", finalLevel);
+      announcer.textContent = "合成炫彩乖露露！";
+      updateInterface();
+      saveRunState();
+      return;
+    }
     const newLevel = a.level + 1;
     const pointsEarned = (newLevel + 1) * 8;
     const bonus = Math.random() < newLevel * 0.03 ? newLevel * 13 : 0;
@@ -1668,7 +1741,7 @@ function startGame(releaseSession) {
     return { count: comboCount, bonusAdded, totalBonus };
   }
 
-  function emitMerge(x, y, newLevel) {
+  function emitMerge(x, y, newLevel, label = stages[newLevel].id) {
     const colors = ["#75aeea", "#68c2e5", "#75cbbb", "#a4c8f5", "#4d8fd5"];
     for (let index = 0; index < 15; index += 1) {
       const angle = (Math.PI * 2 * index) / 15 + Math.random() * 0.16;
@@ -1683,7 +1756,7 @@ function startGame(releaseSession) {
         size: 2 + Math.random() * 3.2,
       });
     }
-    showToast(stages[newLevel].id);
+    showToast(label);
   }
 
   function showToast(message) {
@@ -1701,6 +1774,253 @@ function startGame(releaseSession) {
     toastTimer = window.setTimeout(() => { toast.hidden = true; }, 1600);
   }
 
+  function radiantLulu() {
+    return pieces.find(piece => piece.radiant);
+  }
+
+  function sizeRadiant(piece, bonus) {
+    const metrics = metricsFor(finalLevel);
+    const base = metrics.w * 1.12;
+    const cap = (RIGHT - LEFT) * .92;
+    const growth = bonus !== undefined ? .025 + .975 * bonus / (bonus + 18000) : 0;
+    const scale = (base + (cap - base) * growth) / metrics.w;
+    for (const key of Object.keys(metrics)) piece[key] = metrics[key] * scale;
+    piece.radiant = true;
+    geometryCache.delete(piece);
+  }
+
+  devourAction.addEventListener("click", () => {
+    if (!assetsReady || failedSnapshot || !sessionActive) return;
+    if (isPlayPaused() || !radiantLulu()) return;
+    const { count, bonus } = devourReward();
+    document.getElementById("devour-estimate").textContent =
+      `当前可吞噬 ${count} 个角色，加 ${bonus.toLocaleString("zh-CN")} 分。`;
+    activeTouchGesture = null;
+    devourDialog.showModal();
+  });
+  document.getElementById("devour-confirm").addEventListener("click", () => {
+    if (!devourDialog.open) return;
+    devourDialog.close();
+    if (assetsReady && !isPlayPaused() && radiantLulu()) devourBoard();
+  });
+  devourRestart.addEventListener("click", () => {
+    if (finale && !devourFlight && assetsReady && sessionActive && !failedSnapshot) restartWithScore();
+  });
+
+  function devourReward() {
+    const source = radiantLulu();
+    const prey = pieces.filter(piece => piece !== source);
+    const bonus = prey.reduce((sum, piece) => sum + 32 * (piece.level + (piece.radiant ? 2 : 1)) ** 2, 0);
+    return { count: prey.length, bonus };
+  }
+
+  function devourBoard() {
+    finale = devourReward();
+    const { bonus } = finale;
+    const source = radiantLulu();
+    devourFlight = reducedMotion.matches ? null : {
+      pieces: pieces.filter(p => p !== source), x: source.x, y: source.y,
+      initialSize: source.imageSize, initialAngle: source.angle, start: performance.now()
+    };
+    pieces = [source];
+    sizeRadiant(source, bonus);
+    source.vx = source.vy = source.angularVelocity = source.angle = 0;
+    wakePiece(source);
+    confineSurvivor(source);
+    activeTouchGesture = pendingDropId = null;
+    hammerTargeting = false;
+    particles = [];
+    bonusRipples = [];
+    scoreEarned += bonus;
+    score = scoreEarned - scoreSpent;
+    updateInterface();
+    updateTouchInstructions();
+    announcer.textContent = `炫彩乖露露吞噬全屏！获得 ${bonus} 分。`;
+    window.LuluAudio.play("bonus");
+    saveRunState();
+  }
+
+  const foil = document.createElement("canvas");
+  foil.width = foil.height = 544;
+  const ink = foil.getContext("2d");
+  const tau = Math.PI * 2;
+  const spectrum = ["#ffe6a6", "#ff9fce", "#b28aff", "#81c4ff", "#9bf4df", "#ffe6a6"];
+
+  function spectrumRing(ctx, angle, x, y) {
+    const gradient = ctx.createConicGradient(angle, x, y);
+    spectrum.forEach((color, i) => gradient.addColorStop(i / (spectrum.length - 1), color));
+    return gradient;
+  }
+
+  // Paint the curved ridges once; animation only scales and rotates the texture.
+  function paintWhirlpool(surface, small) {
+    const ctx = surface.getContext("2d");
+    const size = surface.width;
+    const pixels = ctx.createImageData(size, size);
+    const colors = [[91, 214, 248], [150, 132, 254], [247, 142, 218],
+      [255, 195, 133], [110, 236, 212]];
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const dx = (2 * x + 1) / size - 1, dy = (2 * y + 1) / size - 1;
+        const r = Math.hypot(dx, dy);
+        if (r >= 1) continue;
+        const angle = Math.atan2(dy, dx);
+        const twist = (small ? 2.3 : 4.4) * Math.log1p(3.5 * r);
+        const flow = angle + twist + .07 * Math.sin(3 * angle + 5 * r) * r;
+        const lane = (flow / tau + 2) * colors.length;
+        const wave = lane % 1;
+        const crest = .5 - .5 * Math.cos(tau * wave);
+        const filament = (.5 + .5 * Math.cos(tau * (wave * 4 + .18 * Math.sin(angle + twist)))) ** 8;
+        const depth = Math.min(1, r / .27);
+        const light = (.22 + .65 * crest ** 2 + .15 * filament * crest) * depth;
+        const edge = .62 + .37 * crest;
+        const alpha = clamp((edge - r) / (small ? .065 : .19), 0, 1);
+        const rgb = colors[Math.floor(lane) % colors.length];
+        const index = (y * size + x) * 4;
+        for (let c = 0; c < 3; c++) {
+          pixels.data[index + c] = 10 + light * rgb[c] + 30 * crest ** 8 * depth;
+        }
+        pixels.data[index + 3] = 255 * alpha;
+      }
+    }
+    ctx.putImageData(pixels, 0, 0);
+  }
+
+  paintWhirlpool(document.querySelector(".whirlpool-icon"), true);
+  let whirlpoolTexture;
+  function drawVortex(cx, cy, t) {
+    if (!whirlpoolTexture) {
+      whirlpoolTexture = document.createElement("canvas");
+      whirlpoolTexture.width = whirlpoolTexture.height = 480;
+      paintWhirlpool(whirlpoolTexture, false);
+    }
+    const strength = smoothStep(t / .23) * (1 - smoothStep((t - .66) / .34));
+    const radius = (RIGHT - LEFT) * .58 * Math.sin(strength * Math.PI / 2);
+    context.save();
+    context.translate(cx, cy);
+    const shade = context.createRadialGradient(0, 0, 0, 0, 0, H * .65);
+    shade.addColorStop(0, "#11273ef0"); shade.addColorStop(.55, "#18455f88"); shade.addColorStop(1, "#164b5900");
+    context.globalAlpha = strength;
+    context.fillStyle = shade;
+    context.fillRect(-W, -H, 2 * W, 2 * H);
+    context.scale(1, .88);
+    context.rotate(1.6 * t + 3.2 * smoothStep(t));
+    context.drawImage(whirlpoolTexture, -radius, -radius, 2 * radius, 2 * radius);
+    // Short foam streaks drift along the same curves into the throat.
+    context.lineCap = "round";
+    for (let i = 0; i < 42; i++) {
+      const r = (2 + i * .618034 - t * 1.25) % 1;
+      const a = i % 5 * tau / 5 + .58 - 4.4 * Math.log1p(3.5 * r);
+      context.globalAlpha = strength * Math.sin(Math.PI * r) * .8;
+      context.strokeStyle = "#edffff";
+      context.lineWidth = .6 + r;
+      context.beginPath();
+      context.moveTo(radius * r * Math.cos(a), radius * r * Math.sin(a));
+      const tail = r + .021;
+      const b = a - 4.4 * Math.log((1 + 3.5 * tail) / (1 + 3.5 * r));
+      context.lineTo(radius * tail * Math.cos(b), radius * tail * Math.sin(b));
+      context.stroke();
+    }
+    context.restore();
+  }
+
+  function smoothStep(value) {
+    const t = clamp(value, 0, 1);
+    return t * t * (3 - 2 * t);
+  }
+
+  function drawFinale() {
+    const source = pieces[0];
+    const flight = devourFlight;
+    if (!flight) {
+      devourRestart.disabled = false;
+      drawRadiant(source, source.x, source.y, source.imageSize, source.angle);
+      return;
+    }
+    devourRestart.disabled = true;
+    const t = clamp((performance.now() - flight.start) / 2850, 0, 1);
+    const { x: cx, y: cy } = flight;
+    drawVortex(cx, cy, t);
+    let absorbed = 0;
+    for (const p of flight.pieces) {
+      const dx = p.x - cx, dy = p.y - cy;
+      const distance = Math.hypot(dx, dy);
+      const reach = Math.min(1, distance / (RIGHT - LEFT));
+      const delay = .035 + .16 * reach;
+      const u = clamp((t - delay) / (.48 + .12 * reach), 0, 1);
+      absorbed += smoothStep((u - .45) / .55);
+      if (u === 1) continue;
+      // Follow the inward spiral. A short curved wake shares its exact trajectory.
+      const heading = Math.atan2(dy, dx);
+      const sweep = v => (2.35 + 1.65 * reach) * v * v;
+      const position = v => {
+        const radius = distance * (1 - smoothStep(v));
+        const a = heading + sweep(v);
+        return [cx + radius * Math.cos(a), cy + radius * Math.sin(a)];
+      };
+      const [x, y] = position(u);
+      const glint = Math.sin(Math.PI * u);
+      context.save();
+      context.beginPath();
+      for (let n = 0; n <= 6; n++) {
+        const [px, py] = position(Math.max(0, u - .105 * (1 - n / 6)));
+        if (n) context.lineTo(px, py); else context.moveTo(px, py);
+      }
+      context.strokeStyle = spectrum[p.level % 5];
+      context.lineWidth = 1 + 2.5 * glint;
+      context.lineCap = "round";
+      context.globalAlpha = .65 * glint;
+      context.stroke();
+      context.globalAlpha = 1;
+      context.translate(x, y);
+      const size = 1 - smoothStep(u * .93);
+      context.scale(size, size);
+      drawAvatar(0, 0, p.level, p, 1 - smoothStep((u - .75) / .25), 0, p.angle + sweep(u) * .65);
+      context.restore();
+    }
+    const growth = flight.pieces.length ? absorbed / flight.pieces.length : smoothStep(t / .75);
+    const release = smoothStep(t / .79);
+    drawRadiant(source, cx + (source.x - cx) * release, cy + (source.y - cy) * release,
+      flight.initialSize + (source.imageSize - flight.initialSize) * growth,
+      flight.initialAngle * (1 - release) + source.angle * release);
+    if (t === 1) {
+      devourFlight = null;
+      devourRestart.disabled = false;
+    }
+  }
+
+  function drawRadiant(piece, x, y, size, angle) {
+    const stage = stages[finalLevel];
+    if (!stage.image.naturalWidth) return;
+    const now = performance.now();
+    const phase = reducedMotion.matches ? .6 : now / 1700;
+    // Tint the silhouette outline separately so the face keeps its original colors.
+    ink.clearRect(0, 0, 544, 544);
+    const outline = rewardOutline(stage.image, "#fff");
+    const pad = 512 * outlinePadding / outlineSize;
+    ink.drawImage(outline, 16 - pad, 16 - pad, 512 + 2 * pad, 512 + 2 * pad);
+    ink.globalCompositeOperation = "source-in";
+    ink.fillStyle = spectrumRing(ink, phase, 272, 272);
+    ink.fillRect(0, 0, 544, 544);
+    ink.globalCompositeOperation = "source-over";
+    ink.drawImage(stage.image, 16, 16, 512, 512);
+    ink.globalCompositeOperation = "source-atop";
+    const glowX = 272 + 220 * Math.cos(phase), glowY = 272 + 170 * Math.sin(phase);
+    const glint = ink.createRadialGradient(glowX, glowY, 4, glowX, glowY, 180);
+    glint.addColorStop(0, "#fffbd94d"); glint.addColorStop(.48, "#ffe1ed20"); glint.addColorStop(1, "#fff0");
+    ink.fillStyle = glint; ink.fillRect(0, 0, 544, 544);
+    ink.globalCompositeOperation = "source-over";
+    context.save();
+    context.translate(x, y);
+    context.rotate(angle);
+    context.shadowBlur = 6;
+    context.shadowColor = "#bd97ed";
+    const margin = size * 16 / 512;
+    context.drawImage(foil, -piece.imageX * size / piece.imageSize - margin,
+      -piece.imageY * size / piece.imageSize - margin, size + 2 * margin, size + 2 * margin);
+    context.restore();
+  }
+
   function reviveAfterOverflow() {
     activeTouchGesture = null;
     const overflow = new Set(pieces.filter(piece => pieceSilhouetteAabb(piece).top < OVERFLOW_LIMIT));
@@ -1714,7 +2034,7 @@ function startGame(releaseSession) {
     updateInterface();
     updateTouchInstructions();
     saveRunState();
-    showToast(`复活券已自动使用，清除 ${overflow.size} 个越线角色`);
+    showToast(`复活券已使用，清除 ${overflow.size} 个越线角色`);
     canvas.focus({ preventScroll: true });
   }
 
@@ -1722,7 +2042,6 @@ function startGame(releaseSession) {
     if (gameOver) return;
     gameOver = true;
     window.LuluAudio.play("end");
-    clearSavedRun();
     hammerTargeting = false;
     activeTouchGesture = null;
     updateTouchInstructions();
@@ -1732,10 +2051,26 @@ function startGame(releaseSession) {
     resultAvatar.hidden = false;
     resultTitle.textContent = "本局结束";
     resultCopy.textContent = `最高阶段：${stages[highestLevel].id}`;
-    resultLeaderboardStatus.hidden = false;
-    submitFinalScore();
+    const canRevive = inventory.revive > 0n;
+    resultRevive.hidden = !canRevive;
+    resultDecline.hidden = !canRevive;
+    resultRestart.hidden = canRevive;
+    resultLeaderboardStatus.hidden = canRevive;
+    if (canRevive) {
+      resultRevive.textContent = `使用复活券（剩余 ${inventory.revive} 张）`;
+      resultCopy.textContent += "。使用一张券可清除所有越线角色，保留积分继续玩。";
+      saveRunState();
+    } else finalizeResult();
     announcer.textContent = "本局结束。";
     if (!achievementDialog.open && typeof dialog.showModal === "function" && !dialog.open) dialog.showModal();
+  }
+
+  function finalizeResult() {
+    resultRevive.hidden = resultDecline.hidden = true;
+    resultRestart.hidden = resultLeaderboardStatus.hidden = false;
+    resultCopy.textContent = `最高阶段：${stages[highestLevel].id}`;
+    submitFinalScore();
+    clearSavedRun();
   }
 
   function submitFinalScore() {
@@ -1862,10 +2197,18 @@ function startGame(releaseSession) {
     if (!context) return;
     drawBackground();
 
+    if (finale) {
+      drawFinale();
+      return;
+    }
     if (!whaleDialog.open) drawDropPreview();
     pieces.slice().sort((a, b) => a.y - b.y).forEach((piece) => {
       const opacity = whaleDialog.open && piece.id === emergingPieceId ? emergingPieceOpacity : 1;
       if (opacity === 0) return;
+      if (piece.radiant) {
+        drawRadiant(piece, piece.x, piece.y, piece.imageSize, piece.angle);
+        return;
+      }
       drawAvatar(piece.x, piece.y, piece.level, piece, opacity, piece.squash, piece.angle, piece.squashAngle);
     });
     if (whaleDialog.open) return;
@@ -1981,8 +2324,8 @@ function startGame(releaseSession) {
   }
 
   function isPlayPaused() {
-    return !sessionActive || failedSnapshot !== null || itemScene.open || whaleDialog.open || pageIsHidden || gameOver || pendingSavedRun || recoveryDialog.open || achievementDialog.open
-      || menuDialog.open || scoreDialog.open || restartDialog.open;
+    return !sessionActive || failedSnapshot !== null || itemScene.open || whaleDialog.open || pageIsHidden || finale || gameOver || pendingSavedRun || recoveryDialog.open || achievementDialog.open
+      || devourDialog.open || menuDialog.open || scoreDialog.open || restartDialog.open;
   }
 
   function frame(timestamp) {
@@ -1993,6 +2336,13 @@ function startGame(releaseSession) {
     }
     const dt = lastFrame ? Math.min((timestamp - lastFrame) / 1000, 0.032) : 0;
     lastFrame = timestamp;
+    if (finale && (!devourFlight || timestamp - devourFlight.start >= 2290) && !pageIsHidden && sessionActive && !failedSnapshot &&
+        !menuDialog.open && !restartDialog.open && !scoreDialog.open && !pendingSavedRun) {
+      const survivor = pieces[0];
+      integratePiece(survivor, dt);
+      confineSurvivor(survivor);
+      updateSleepState(survivor, dt);
+    }
     if (isPlayPaused()) activeTouchGesture = null;
     else if (itemDrops.length) playItemScene(itemDrops.shift());
     else if (dt > 0) update(dt);

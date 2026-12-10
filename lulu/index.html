@@ -11,7 +11,7 @@
   <link rel="manifest" href="/manifest.json">
   <link rel="apple-touch-icon" href="/static/images/home-180.png">
   <script defer src="/static/scripts/pwa.js"></script>
-  <link rel="stylesheet" href="styles.css?v=214e1073ae3b">
+  <link rel="stylesheet" href="styles.css?v=b28ba0c171ef">
 </head>
 <body>
   <main class="app-shell">
@@ -44,7 +44,11 @@
         <img src="Assets/processed/乖露露.webp?v=1" alt="乖露露" width="48" height="48">
         <span id="touch-instructions" aria-live="polite">拖动选位，松手落下</span>
       </div>
+      <button id="devour-restart" type="button" class="menu-pill" hidden>重新开始</button>
       <div class="item-dock">
+      <button id="devour-action" type="button" class="hammer" aria-label="吞噬全屏" aria-haspopup="dialog" hidden>
+        <canvas class="whirlpool-icon" width="96" height="96" aria-hidden="true"></canvas><span>吞噬</span>
+      </button>
       <button id="revive-button" class="hammer revive-tool" type="button" aria-label="复活券">
         <svg viewBox="0 0 56 56" width="42" height="42" fill="none" aria-hidden="true">
           <g transform="rotate(-14 28 28)" stroke="#804765" stroke-width="2.2" stroke-linejoin="round">
@@ -69,16 +73,23 @@
       </button>
       </div>
     </footer>
+    <dialog id="devour-dialog" aria-labelledby="devour-title" aria-describedby="devour-rules devour-estimate">
+      <h2 id="devour-title">开启漩涡，结束本局？</h2>
+      <p id="devour-rules">炫彩乖露露将在自己所在的位置开启漩涡，吞噬其余角色并变大。角色越多、阶数越高，加分越多。吞噬后停止投放，道具也会收起。</p>
+      <p id="devour-estimate"></p>
+      <button type="button" class="primary-button" id="devour-confirm">确认吞噬</button>
+      <button type="button" class="secondary-button" data-close autofocus>继续积攒</button>
+    </dialog>
     <dialog id="menu-dialog" aria-labelledby="menu-title">
       <header class="sheet-head"><h2 id="menu-title">游戏暂停</h2><button type="button" class="close" data-close aria-label="继续游戏">×</button></header>
       <div class="menu-list">
         <button type="button" id="leaderboard-open">本机成绩<span aria-hidden="true">›</span></button>
         <button type="button" id="audio-music">背景音乐<span></span></button>
         <button type="button" id="audio-effects">互动音效<span></span></button>
-        <p id="inventory-note"></p>
         <details><summary>玩法说明</summary>
           <p>拖动选择位置，松手放下角色。相同角色碰在一起会升一阶，两条大肥鱼可以合成乖露露。水位线上方留有池深 3% 的缓冲区。角色连续超出缓冲区 3 秒，本局结束。</p>
-          <p>每次合成都有机会获得潮汐奖励，角色越大，概率和奖分越高。快速连续合成 3 次起有连击加分。合成还有机会获得重锤或更稀有的复活券，均可在本机跨局累积。重锤命中才消耗；越线失败时自动使用一张券清除全部超出缓冲区的角色，保留分数继续游玩。</p>
+          <p>每次合成都有机会获得潮汐奖励，角色越大，概率和奖分越高。快速连续合成 3 次起有连击加分。合成还有机会获得重锤或更稀有的复活券，均可在本机跨局累积。重锤命中才消耗；越线失败时可选择使用一张券清除全部超出缓冲区的角色，保留分数继续游玩。</p>
+          <p>两只乖露露碰撞合成炫彩乖露露后，即可点击「吞噬全屏」。保留技能到越线时会自动触发，优先于复活券。其余角色越多、阶数越高，炫彩乖露露就越大，吞噬加分也越高。欣赏完炫彩乖露露，点击「重新开始」结算本局。</p>
           <p>每次合成按新角色的阶数积累保底点：Mistral 加 1 点，大肥鱼加 10 点。获得哪个道具，就重置它的进度。进度跨局保留；两项同时满时先发复活券，下次合成发重锤。</p>
           <a href="https://github.com/Koloyaaa/DaFeiYu" target="_blank" rel="noopener noreferrer">原作 © DornGames · LéoWEE</a>
         </details>
@@ -120,6 +131,8 @@
       <h2 id="result-title">本局结束</h2><p id="result-copy"></p>
       <div class="result-stats">本局积分<strong id="result-score">0</strong></div>
       <p id="result-leaderboard-status" role="status"></p>
+      <button id="result-revive" type="button" class="primary-button" hidden>使用复活券</button>
+      <button id="result-decline" type="button" class="secondary-button" hidden>保留复活券，结束本局</button>
       <button id="dialog-restart" type="button" class="primary-button">再玩一局</button>
       <button id="save-result-screenshot" type="button" class="secondary-button"><span id="save-result-screenshot-label">保存战绩截图</span></button>
       <p id="screenshot-status" role="status" hidden></p>
@@ -191,7 +204,7 @@
   <script src="pool-scene.js?v=e40aaf5fd84b"></script>
   <script src="audio.js?v=18caa1f5c9ac"></script>
   <script src="whale-scene.js?v=f53f801ca59a"></script>
-  <script src="game.js?v=fda4d3d3a709"></script>
+  <script src="game.js?v=af84821ae5c2"></script>
   <script src="result-screenshot.js"></script>
 </body>
 </html>
